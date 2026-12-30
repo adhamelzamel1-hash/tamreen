@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -278,12 +279,18 @@ fun SettingsScreen() {
                 )
             }
 
-            // ---- 7. about
+            // ---- 7. update channel
+            UpdateCard()
+
+            // ---- 8. about
             Card("عن التطبيق", Sub) {
-                Text("الإصدار 1.1", color = Txt, fontSize = 16.sp)
+                Text("الإصدار ${Update.currentName(ctx)}", color = Txt, fontSize = 16.sp)
                 Text("com.adham.tamreen", style = Small, modifier = Modifier.padding(top = 4.dp))
-                Text("كل بياناتك على الموبايل بس — مفيش إنترنت ولا حسابات", style = Small,
-                    modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    "كل بياناتك على الموبايل بس — مفيش حسابات ولا رفع لأي سيرفر. " +
+                        "الإنترنت بيتستخدم لحظة واحدة بس: لما تدوس «دوس تحديث».",
+                    style = Small, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp)
+                )
             }
 
             Spacer(Modifier.height(28.dp))
@@ -339,6 +346,89 @@ private fun TimeRow(value: String, onChange: (String) -> Unit) {
 }
 
 // ================================================================ program editor
+
+/**
+ * The update card never talks to the network by itself: every request starts from a press, and the
+ * downloaded APK is hash-checked before the installer is shown.
+ */
+@Composable
+private fun UpdateCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf("idle") }     // idle | check | latest | new | down | ready | err
+    var msg by remember { mutableStateOf("") }
+    var rel by remember { mutableStateOf<Update.Release?>(null) }
+    var apk by remember { mutableStateOf<java.io.File?>(null) }
+    var pct by remember { mutableIntStateOf(0) }
+
+    Card("تحديث البرنامج", Blue) {
+        Text("الإصدار الحالي ${Update.currentName(ctx)} · على قناة GitHub", style = Small)
+        Spacer(Modifier.height(12.dp))
+        when (state) {
+            "down" -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Ring(pct / 100f, Blue, size = 46.dp, stroke = 4.dp) {
+                        Text("$pct", color = Blue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("بينزّل التحديث…", style = Small)
+                }
+            }
+            "ready" -> {
+                Text("التحديث نزل واتأكد منه ✅", color = Green, fontSize = 15.sp)
+                Spacer(Modifier.height(12.dp))
+                if (Update.canInstall(ctx)) {
+                    BigButton("ثبّت التحديث", { apk?.let { Update.install(ctx, it) } }, Green, height = 58.dp)
+                } else {
+                    GhostButton("اسمح بالتثبيت الأول", { Update.askInstallPermission(ctx) }, color = Amber)
+                }
+            }
+            "new" -> {
+                val r = rel
+                Text(
+                    "فيه إصدار جديد: ${r?.name} (عندك ${Update.currentName(ctx)})",
+                    color = Amber, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                )
+                if (!r?.notes.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(r!!.notes, style = Small, lineHeight = 20.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                BigButton("نزّل التحديث", {
+                    state = "down"; pct = 0
+                    scope.launch {
+                        val f = withContext(Dispatchers.IO) { Update.download(ctx, r!!, onProgress = { p -> pct = p }) }
+                        f.fold(
+                            { apk = it; state = "ready" },
+                            { state = "err"; msg = "فشل التنزيل: ${it.message}" }
+                        )
+                    }
+                }, Green, height = 58.dp)
+            }
+            "latest" -> Text("انت على أحدث إصدار ✅", color = Green, fontSize = 15.sp)
+            "check" -> Text("بيشوف فيه جديد ولا لا…", style = Small)
+            "err" -> Text(msg, color = Red, fontSize = 15.sp, lineHeight = 21.sp)
+            else -> Text("البرنامج بيشتغل من غير إنترنت. الزرار ده بيشيك على إصدار جديد بس.", style = Tiny, lineHeight = 19.sp)
+        }
+        if (state != "down" && state != "check") {
+            Spacer(Modifier.height(12.dp))
+            GhostButton(if (state == "idle") "دوس تحديث" else "دوس تاني", {
+                state = "check"; msg = ""; rel = null
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { Update.check(ctx) }
+                    r.fold(
+                        { info ->
+                            rel = info
+                            if (info.code > Update.currentCode(ctx)) { state = "new" }
+                            else { state = "latest"; msg = "" }
+                        },
+                        { state = "err"; msg = "فشل الفحص: ${it.message}" }
+                    )
+                }
+            })
+        }
+    }
+}
 
 private data class ExDraft(
     val id: Long,               // -1 == add mode

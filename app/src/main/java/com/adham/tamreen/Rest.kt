@@ -114,7 +114,7 @@ class RestService : Service() {
 
     companion object {
         internal const val NOTIF = 91
-        private const val DONE = 92
+        internal const val DONE = 92
 
         fun run(ctx: Context) {
             val i = Intent(ctx, RestService::class.java)
@@ -182,6 +182,7 @@ class RestService : Service() {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
+            .addAction(0, "اسكت", stopIntent(DONE + 1, alert = true))
             .setContentIntent(openIntent(DONE))
             .build()
         try { NotificationManagerCompat.from(this).notify(DONE, n) } catch (e: SecurityException) {}
@@ -202,12 +203,18 @@ class RestService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(RestTimer.totalSec.coerceAtLeast(1), (RestTimer.totalSec - rem).coerceIn(0, RestTimer.totalSec), false)
             .setContentIntent(openIntent(NOTIF))
-            .setDeleteIntent(PendingIntent.getBroadcast(
-                this, NOTIF + 1,
-                Intent(this, RestStopReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            ))
+            .addAction(0, "إيقاف", stopIntent(NOTIF + 2))
+            .setDeleteIntent(stopIntent(NOTIF + 1))
             .build()
+    }
+
+    /** the shade gets a real stop button, not just a swipe */
+    private fun stopIntent(req: Int, alert: Boolean = false): PendingIntent {
+        val i = Intent(this, RestStopReceiver::class.java)
+        if (alert) i.putExtra("mode", "alert")
+        return PendingIntent.getBroadcast(
+            this, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun openIntent(id: Int): PendingIntent {
@@ -226,10 +233,17 @@ class RestService : Service() {
     }
 }
 
-/** swiping the countdown away stops the timer too, so it cannot keep running unseen */
+/** swiping the countdown away, or either shade button, comes through here */
 class RestStopReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        RestTimer.stop(ctx)
-        NotificationManagerCompat.from(ctx).cancel(91)
+        val nm = NotificationManagerCompat.from(ctx)
+        Feedback.stop(ctx)
+        if (intent.getStringExtra("mode") == "alert") {
+            nm.cancel(RestService.DONE)
+        } else {
+            RestTimer.stop(ctx)
+            nm.cancel(RestService.NOTIF)
+            nm.cancel(RestService.DONE)
+        }
     }
 }
