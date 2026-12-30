@@ -1,0 +1,26 @@
+# build outputs and caches
+*.apk
+*.aab
+*.dex
+build/
+app/build/
+.gradle/
+.kotlin/
+captures/
+
+# machine-local paths
+local.properties
+
+# signing material — never commit these
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# scratch: device screenshots and adb helper scripts
+shots/
+
+# tooling noise
+.idea/
+*.iml
+.DS_Store
