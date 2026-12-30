@@ -67,7 +67,7 @@ fun FoodScreen() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (sel == now) "بروتين النهاردة" else "بروتين ${dateNice(sel)}", style = H2)
-                Text("${logs.size} سجلة · ${d1(kcal)} $KCAL", style = Small, modifier = Modifier.padding(top = 3.dp))
+                Text("${logs.size} وجبة · ${d1(kcal)} $KCAL", style = Small, modifier = Modifier.padding(top = 3.dp))
             }
             Pill("النهاردة", if (sel == now) Green else Blue, filled = sel == now) { sel = now }
             Spacer(Modifier.width(8.dp))
@@ -190,7 +190,7 @@ fun FoodScreen() {
 
     delLog?.let { lg ->
         ConfirmSheet(
-            title = "تمسح السجلة دي؟",
+            title = "تمسح الوجبة دي؟",
             msg = "${lg.nameAr}\n${d1(lg.protein)} $GR بروتين · ${d1(lg.kcal)} $KCAL",
             onYes = {
                 Store.db.deleteFoodLog(lg.id)
@@ -260,7 +260,7 @@ fun FoodHistoryPage() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(dateNice(d), style = H3)
-                        Text("${DOW[dayOfWeek(d) - 1]} · ${list.size} سجلة", style = Tiny, modifier = Modifier.padding(top = 2.dp))
+                        Text("${DOW[dayOfWeek(d) - 1]} · ${list.size} وجبة", style = Tiny, modifier = Modifier.padding(top = 2.dp))
                     }
                     Text("${d1(pro)} $GR", color = if (done) Green else Amber, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))

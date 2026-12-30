@@ -53,7 +53,9 @@ fun WorkoutScreen() {
     val doneId = Store.summaryWo
     if (doneId > 0L) {
         val sum = remember(doneId, rev) {
-            db.workout(doneId)?.let { buildSummary(doneId, it, db.exercises(it.dayCode)) }
+            db.workout(doneId)?.let {
+                buildSummary(doneId, it, db.exercises(it.dayCode, includeArchived = true))
+            }
         }
         StartPane()
         if (sum != null) SummarySheet(sum) {
@@ -201,21 +203,24 @@ private fun SessionPane(wo: Workout) {
         }
     }
 
-    var restEnd by remember(wo.id) { mutableLongStateOf(0L) }
-    var restTotal by remember(wo.id) { mutableIntStateOf(90) }
-    var restEx by remember(wo.id) { mutableLongStateOf(-1L) }
-    var fired by remember(wo.id, restEnd) { mutableStateOf(false) }
+    val restEnd = RestTimer.endAt
     var doneBanner by remember(wo.id) { mutableStateOf(false) }
+    var seenTick by remember(wo.id) { mutableIntStateOf(RestTimer.doneTick) }
+    var fired by remember(wo.id, restEnd) { mutableStateOf(false) }
     val remain = ((restEnd - now) / 1000L).toInt()
+    // fallback only: if the foreground service could not start, the open screen still alerts
     LaunchedEffect(now, restEnd) {
-        if (restEnd > 0 && now >= restEnd && !fired) {
+        if (restEnd > 0 && now > restEnd + 1500 && !fired) {
             fired = true
             Feedback.restOver(ctx, Store.profile.soundOn, Store.profile.vibrateOn)
+            RestTimer.complete(ctx)
             doneBanner = true
         }
     }
-    LaunchedEffect(fired) {
-        if (fired && doneBanner) {
+    LaunchedEffect(RestTimer.doneTick) {
+        if (RestTimer.doneTick > seenTick) {
+            seenTick = RestTimer.doneTick
+            doneBanner = true
             delay(4000)
             doneBanner = false
         }
@@ -225,6 +230,16 @@ private fun SessionPane(wo: Workout) {
     var variantFor by remember(wo.id) { mutableStateOf<Pair<Exercise, Boolean>?>(null) }
     var editing by remember(wo.id) { mutableStateOf<Pair<Exercise, Int>?>(null) }
     var askCancel by remember(wo.id) { mutableStateOf(false) }
+    var askFinish by remember(wo.id) { mutableStateOf(false) }
+
+    fun closeSession() {
+        db.foldWorkout(wo.id, acc, System.currentTimeMillis())
+        db.finishWorkout(wo.id)
+        RestTimer.stop(ctx)
+        Store.summaryWo = wo.id
+        Store.openWorkout = -1L
+        Store.bump()
+    }
 
     val elapsed = acc
     val totalSets = exList.sumOf { if (it.isCardio) 1 else it.sets }
@@ -282,7 +297,7 @@ private fun SessionPane(wo: Workout) {
             exList.forEach { ex ->
                 ExerciseCard(
                     wo, ex, logged[ex.id] ?: emptyList(),
-                    anim = ex.id == restEx && remain > 0,
+                    anim = ex.id == RestTimer.exId && RestTimer.active,
                     onGuide = { guideFor = ex },
                     onSet = { no -> editing = ex to no },
                     onVariant = { suggest -> variantFor = ex to suggest }
@@ -290,25 +305,19 @@ private fun SessionPane(wo: Workout) {
             }
 
             Spacer(Modifier.height(8.dp))
-            BigButton("خلص التمرين ✓", {
-                db.foldWorkout(wo.id, acc, System.currentTimeMillis())
-                db.finishWorkout(wo.id)
-                Store.summaryWo = wo.id
-                Store.openWorkout = -1L
-                Store.bump()
-            }, Green, height = 66.dp)
+            BigButton("خلص التمرين ✓", { if (doneSets == 0) askFinish = true else closeSession() }, Green, height = 66.dp)
             Spacer(Modifier.height(16.dp))
         }
 
-        if (restEnd > 0 && remain > 0) {
-            RestBar(remain, restTotal,
-                onAdj = { d -> restTotal = (restTotal + d).coerceIn(10, 600); restEnd = now + restTotal * 1000L },
-                onSkip = { restEnd = 0L },
-                onStop = { restEnd = 0L; fired = true })
+        if (RestTimer.active && remain > 0) {
+            RestBar(remain, RestTimer.totalSec,
+                onAdj = { d -> RestTimer.nudge(ctx, d) },
+                onSkip = { RestTimer.stop(ctx) },
+                onStop = { RestTimer.stop(ctx) })
         }
     }
 
-    if (doneBanner && restEnd > 0) {
+    if (doneBanner) {
         Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
             Box(
                 Modifier
@@ -322,15 +331,10 @@ private fun SessionPane(wo: Workout) {
 
     editing?.let { (ex, no) ->
         SetSheet(ex, no, wo.id, logged[ex.id] ?: emptyList(),
-            onLog = { kg, reps, sec, rest ->
-                db.logSet(wo.id, ex.id, no, kg, reps, sec, ex.variantId)
+            onLog = { slot, kg, reps, sec, rest ->
+                db.logSet(wo.id, ex.id, slot, kg, reps, sec, ex.variantId)
                 db.foldWorkout(wo.id, acc, System.currentTimeMillis())
-                if (rest) {
-                    restTotal = Store.restFor(ex)
-                    restEnd = System.currentTimeMillis() + restTotal * 1000L
-                    restEx = ex.id
-                    fired = false
-                }
+                if (rest) RestTimer.start(ctx, Store.restFor(ex), ex.id, ex.nameAr)
                 editing = null
                 Store.bump()
                 Feedback.tap(ctx, Store.profile.vibrateOn)
@@ -353,13 +357,23 @@ private fun SessionPane(wo: Workout) {
         }, { variantFor = null })
     }
     if (askCancel) {
-        ConfirmSheet("الغي التمرين ده؟", "هيمسح كل المجموعات المسجلة في الجلسة دي.", "امسح", {
+        ConfirmSheet("الغي التمرين ده؟", "هيمسح كل المجموعات المسجلة في الجلسة دي.", yes = "امسح", onYes = {
             db.deleteWorkout(wo.id)
+            RestTimer.stop(ctx)
             Store.openWorkout = -1L
             askCancel = false
             Store.bump()
             Store.tab = Tab.Home
-        }, { askCancel = false })
+        }, onNo = { askCancel = false })
+    }
+    if (askFinish) {
+        ConfirmSheet(
+            "لسه ما سجلتش أي مجموعة — تخلص برضه؟",
+            "هيقفل يوم ${wo.dayCode} ويقدّم الدور لليوم اللي بعده، وهيتحسب تمرين فاضي في السجل.",
+            yes = "تخلص", yesColor = Amber,
+            onYes = { askFinish = false; closeSession() },
+            onNo = { askFinish = false }
+        )
     }
 }
 
@@ -377,9 +391,10 @@ private fun ExerciseCard(
     val db = Store.db
     val prev = remember(ex.id, ex.variantId) { db.lastSessionSets(ex.id, ex.variantId) }
     val hint = overloadHit(prev, ex)
-    val best = remember(ex.id, ex.variantId) { db.best(ex.id, -1, ex.variantId) }
-    val slotName = remember(ex.id, ex.slot) { arEx(db.variants(ex.slot).firstOrNull()?.name ?: "") }
-    val swapped = slotName.isNotEmpty() && slotName != ex.name
+    val best = remember(ex.id, ex.variantId, wo.id) { db.best(ex.id, wo.id, ex.variantId) }
+    // the swap tag has to compare the variant row, not the Arabic label against the English one
+    val slotDefault = remember(ex.id, ex.slot) { db.variants(ex.slot).firstOrNull() }
+    val swapped = slotDefault != null && ex.variantId > 0 && ex.variantId != slotDefault.id
     val allDone = mine.size >= (if (ex.isCardio) 1 else ex.sets)
 
     Column(
@@ -420,7 +435,7 @@ private fun ExerciseCard(
                 Text(ex.nameAr, style = H3, modifier = Modifier.clickable { onGuide() })
                 Spacer(Modifier.height(3.dp))
                 if (swapped) {
-                    Text("بدل مكان $slotName", color = Purple, fontSize = 11.sp)
+                    Text("بدل مكان ${arEx(slotDefault!!.name)}", color = Purple, fontSize = 11.sp)
                     Spacer(Modifier.height(3.dp))
                 }
                 Text(setLabel(ex) + "  •  راحة ${Store.restFor(ex)} ث", style = Small)
@@ -483,7 +498,7 @@ private fun ExerciseCard(
         }
 
         Spacer(Modifier.height(12.dp))
-        val n = if (ex.isCardio) 1 else ex.sets
+        val n = if (ex.isCardio) 1 else maxOf(ex.sets, mine.maxOfOrNull { it.setNo } ?: 0)
         if (ex.isCardio) {
             val s = mine.firstOrNull()
             Box(
@@ -588,7 +603,7 @@ private fun VariantSheet(
             }
             opts.forEach { v ->
                 val on = v.id == ex.variantId
-                val b = remember(v.id, ex.id) { db.best(ex.id, -1, v.id) }
+                val b = remember(v.id, ex.id, Store.openWorkout) { db.best(ex.id, Store.openWorkout, v.id) }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -643,7 +658,7 @@ private fun SetSheet(
     setNo: Int,
     woId: Long,
     mine: List<SetRow>,
-    onLog: (Double, Int, Int, Boolean) -> Unit,
+    onLog: (Int, Double, Int, Int, Boolean) -> Unit,
     onUnlog: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -653,6 +668,11 @@ private fun SetSheet(
         if (prev.isNotEmpty()) emptyList() else db.lastSessionSets(ex.id)
     }
     val existing = mine.firstOrNull { it.setNo == setNo }
+    // a set logged on another machine must not be silently rewritten when the slot got swapped
+    val wasVr = existing?.vrid ?: 0L
+    val clash = existing != null && ex.variantId > 0 && wasVr > 0 && wasVr != ex.variantId
+    val wasName = remember(wasVr) { arEx(db.variant(wasVr)?.name ?: "") }
+    val newNo = if (clash) (mine.maxOfOrNull { it.setNo } ?: setNo) + 1 else setNo
     val same = mine.filter { ex.variantId <= 0 || it.vrid == ex.variantId || it.vrid <= 0L }
     val earlier = same.filter { it.setNo < setNo }.maxByOrNull { it.setNo }
 
@@ -666,7 +686,7 @@ private fun SetSheet(
         mutableIntStateOf(existing?.reps ?: (earlier?.reps ?: basePrev?.reps ?: ex.reps))
     }
 
-    Sheet(onDismiss, "${ex.nameAr} — مجموعة $setNo") {
+    Sheet(onDismiss, "${ex.nameAr} — مجموعة ${if (clash) newNo else setNo}") {
         if (ex.isCardio) {
             Stepper(reps.toDouble(), { reps = it.toInt() }, 1.0, "المدة", "دقيقة", 1.0, 120.0, 0)
         } else if (ex.isHold) {
@@ -695,14 +715,37 @@ private fun SetSheet(
                 )
             }
         }
+        if (clash) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(ShapeBtn)
+                    .background(Amber.copy(alpha = 0.12f))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("⚠", color = Amber, fontSize = 17.sp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "المجموعة $setNo مسجلة" + (if (wasName.isEmpty()) " على أداة تانية" else " على $wasName") +
+                        " — سيبلها زي ما هي وهتنزل اللي انت داخله دلوقتي كمجموعة $newNo.",
+                    color = Amber, fontSize = 13.sp, lineHeight = 19.sp
+                )
+            }
+        }
         Spacer(Modifier.height(20.dp))
         BigButton(
-            if (ex.isCardio || ex.isHold) "سجّل" else "سجّل وابدأ الراحة",
-            { onLog(kg, reps, if (ex.isHold) reps else 0, !ex.isCardio && !ex.isHold) }, Green, height = 62.dp
+            when {
+                clash -> if (ex.isCardio || ex.isHold) "سجّل كمجموعة $newNo" else "سجّل $newNo وابدأ الراحة"
+                ex.isCardio || ex.isHold -> "سجّل"
+                else -> "سجّل وابدأ الراحة"
+            },
+            { onLog(newNo, kg, reps, if (ex.isHold) reps else 0, !ex.isCardio && !ex.isHold) }, Green, height = 62.dp
         )
         if (!ex.isCardio && !ex.isHold) {
             Spacer(Modifier.height(10.dp))
-            GhostButton("سجّل من غير راحة", { onLog(kg, reps, 0, false) }, Sub, height = 54.dp)
+            GhostButton("سجّل من غير راحة", { onLog(newNo, kg, reps, 0, false) }, Sub, height = 54.dp)
         }
         if (existing != null) {
             Spacer(Modifier.height(10.dp))

@@ -265,7 +265,8 @@ fun DayDetailPage(date: String) {
 
     val data = remember(rev) {
         val ws = db.workoutsOn(date)
-        HsDayData(ws, ws.associate { it.id to db.setsOfWorkout(it.id) }, db.exercises().associateBy { it.id })
+        HsDayData(ws, ws.associate { it.id to db.setsOfWorkout(it.id) },
+            db.exercises(includeArchived = true).associateBy { it.id })
     }
     val bw = remember(rev) { db.weightOn(date) }
     val protein = remember(rev) { db.foodLogs(date).sumOf { it.protein } }

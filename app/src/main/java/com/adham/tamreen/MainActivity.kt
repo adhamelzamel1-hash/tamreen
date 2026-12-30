@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,13 +54,16 @@ class MainActivity : ComponentActivity() {
         @Volatile var self: MainActivity? = null
             private set
 
-        /** POST_NOTIFICATIONS on 13+, silently skipped below */
-        fun askNotif() {
-            val a = self ?: return
-            if (Build.VERSION.SDK_INT >= 33 &&
-                androidx.core.content.ContextCompat.checkSelfPermission(a, android.Manifest.permission.POST_NOTIFICATIONS)
+        @Volatile private var notifAsked = false
+
+        /** POST_NOTIFICATIONS on 13+, silently skipped below; asked at most once per app run */
+        fun askNotif(ctx: Context? = null) {
+            val a: MainActivity = self ?: (ctx as? MainActivity) ?: return
+            if (notifAsked || Build.VERSION.SDK_INT < 33) return
+            if (androidx.core.content.ContextCompat.checkSelfPermission(a, android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
+                notifAsked = true
                 a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 77)
             }
         }
@@ -109,6 +113,8 @@ private val TABS = listOf(
 @Composable
 fun AppRoot() {
     val scr = Store.page
+    // sheets are dialogs and already eat Back; sub-pages need it wired by hand
+    BackHandler(enabled = scr != null) { Store.pop() }
     Box(
         Modifier
             .fillMaxSize()

@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 
 const val DB_NAME = "tamreen.db"
-const val DB_VERSION = 3
+const val DB_VERSION = 4
 val DAY_ORDER = listOf("A", "B", "C", "D")
 
 fun today(): String = ymd.format(Date())
@@ -42,7 +42,7 @@ data class Exercise(
     val id: Long, val dayCode: String, val name: String, val order: Int,
     val sets: Int, val reps: Int, val restSec: Int, val kind: String,
     val muscle: String = "", val equip: String = "",
-    val slot: String = "", val variantId: Long = 0L
+    val slot: String = "", val variantId: Long = 0L, val archived: Boolean = false
 ) {
     val isHold get() = kind == "hold"
     val isCardio get() = kind == "cardio"
@@ -133,7 +133,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE profile(k TEXT PRIMARY KEY, v TEXT)")
         db.execSQL("CREATE TABLE day(code TEXT PRIMARY KEY, name TEXT, ord INTEGER)")
-        db.execSQL("CREATE TABLE ex(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, name TEXT, ord INTEGER, sets INTEGER, reps INTEGER, rest INTEGER, kind TEXT, muscle TEXT, equip TEXT, slot TEXT DEFAULT '', variant INTEGER DEFAULT 0)")
+        db.execSQL("CREATE TABLE ex(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, name TEXT, ord INTEGER, sets INTEGER, reps INTEGER, rest INTEGER, kind TEXT, muscle TEXT, equip TEXT, slot TEXT DEFAULT '', variant INTEGER DEFAULT 0, archived INTEGER DEFAULT 0)")
         db.execSQL("CREATE TABLE variant(id INTEGER PRIMARY KEY AUTOINCREMENT, slot TEXT, name TEXT, equip TEXT, muscle TEXT, ord INTEGER)")
         db.execSQL("CREATE TABLE wo(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, date TEXT, start INTEGER, end INTEGER, dur INTEGER, vol REAL, acc INTEGER DEFAULT 0, tick INTEGER DEFAULT 0)")
         db.execSQL("CREATE TABLE s(id INTEGER PRIMARY KEY AUTOINCREMENT, wo INTEGER, ex INTEGER, no INTEGER, kg REAL, reps INTEGER, sec INTEGER, ts INTEGER, vrid INTEGER DEFAULT 0)")
@@ -147,6 +147,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         db.execSQL("CREATE INDEX idx_fl_date ON foodlog(date)")
         db.execSQL("CREATE INDEX idx_var_slot ON variant(slot)")
         seed(db)
+        // a brand new database is already current; onOpen only needs to seed content upgrades
+        db.execSQL("INSERT OR REPLACE INTO profile(k, v) VALUES('seed_ver', '$DB_VERSION')")
     }
 
     /** v2: equipment variants per program slot, each logged set remembers the variant it used */
@@ -165,6 +167,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
             addCol(db, "wo", "tick INTEGER DEFAULT 0")
             db.execSQL("UPDATE wo SET tick=start WHERE tick IS NULL OR tick=0")
         }
+        /** v4: an exercise can be archived instead of deleted, history untouched */
+        if (o < 4) {
+            addCol(db, "ex", "archived INTEGER DEFAULT 0")
+        }
+    }
+
+    /**
+     * Seeding is not tied to onCreate any more: an upgrade that only adds content (new equipment
+     * variants, corrected names) has to reach a database that already exists. Runs once per version.
+     */
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        var ver = 0
+        try {
+            db.rawQuery("SELECT v FROM profile WHERE k='seed_ver'", null).use {
+                if (it.moveToFirst()) ver = it.getString(0)?.toIntOrNull() ?: 0
+            }
+        } catch (e: Exception) {}
+        if (ver >= DB_VERSION) return
+        try {
+            seed(db)
+            db.execSQL("INSERT OR REPLACE INTO profile(k, v) VALUES('seed_ver', '$DB_VERSION')")
+        } catch (e: Exception) {}
     }
 
     private fun addCol(db: SQLiteDatabase, table: String, decl: String) {
@@ -249,11 +274,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         }
 
         val foods = listOf(
-            "صدرة فراخ 200 جم" to doubleArrayOf(62.0, 330.0),
+            "صدر فراخ 200 جم" to doubleArrayOf(62.0, 330.0),
             "3 بيضات" to doubleArrayOf(18.0, 210.0),
             "زبادي يوناني" to doubleArrayOf(17.0, 120.0),
             "تونة علبة" to doubleArrayOf(30.0, 180.0),
-            "سكوب وبروتين" to doubleArrayOf(24.0, 120.0),
+            "سكوب بروتين" to doubleArrayOf(24.0, 120.0),
             "جبنة قريش" to doubleArrayOf(28.0, 150.0)
         )
         if (count(db, "food") == 0) for ((i, f) in foods.withIndex()) {
@@ -273,6 +298,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         seedVariants(db)
     }
 
+    /** names an earlier build stored with a typo — rewrite them in place, idempotent */
+    private val SPELL_FIX = listOf(
+        "سكوب وبروتين" to "سكوب بروتين",
+        "صدرة فراخ 200 جم" to "صدر فراخ 200 جم"
+    )
+
     /** one-time rename of the English quick foods left by an earlier build; idempotent */
     private fun arabizeQuickFoods(db: SQLiteDatabase) {
         for ((en, ar) in AR_FOOD) {
@@ -280,6 +311,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
             val to = ar.replace("'", "''")
             db.execSQL("UPDATE food SET name='$to' WHERE quick=1 AND name='$q'")
             db.execSQL("UPDATE foodlog SET name='$to' WHERE name='$q'")
+        }
+        for ((from, to) in SPELL_FIX) {
+            val f = from.replace("'", "''")
+            val t = to.replace("'", "''")
+            db.execSQL("UPDATE food SET name='$t' WHERE name='$f'")
+            db.execSQL("UPDATE foodlog SET name='$t' WHERE name='$f'")
         }
     }
 
@@ -289,21 +326,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         val slots = ArrayList<SlotRow>()
         db.rawQuery("SELECT id, name, slot, equip, muscle FROM ex", null).use {
             while (it.moveToNext()) {
-                val s = it.getString(2).orEmpty().ifEmpty { slug(it.getString(1)) }
-                db.execSQL(
-                    "UPDATE ex SET slot='" + s.replace("'", "''") + "' WHERE id=" + it.getLong(0)
-                )
+                val stored = it.getString(2).orEmpty()
+                val s = stored.ifEmpty { slug(it.getString(1)) }
+                if (stored != s) {
+                    db.execSQL("UPDATE ex SET slot='" + s.replace("'", "''") + "' WHERE id=" + it.getLong(0))
+                }
                 slots.add(SlotRow(it.getLong(0), s, it.getString(1), it.getString(3), it.getString(4)))
             }
         }
         for (r in slots) {
-            var has = 0
-            db.rawQuery("SELECT COUNT(*) FROM variant WHERE slot=?", arrayOf(r.slot)).use {
-                if (it.moveToFirst()) has = it.getInt(0)
+            var maxOrd = -1
+            db.rawQuery("SELECT COALESCE(MAX(ord),-1) FROM variant WHERE slot=?", arrayOf(r.slot)).use {
+                if (it.moveToFirst()) maxOrd = it.getInt(0)
             }
-            if (has == 0) {
+            if (maxOrd < 0) {
                 insertVariant(db, r.slot, r.name, r.equip, r.muscle, 0)
-                VAR_SEED[r.name]?.forEachIndexed { i, v -> insertVariant(db, r.slot, v.first, v.second, v.third, i + 1) }
+                maxOrd = 0
+            }
+            // variants added to VAR_SEED after the first install appear on update, without duplicates
+            for (v in VAR_SEED[r.name].orEmpty()) {
+                if (variantIdByName(db, r.slot, v.first) <= 0) {
+                    maxOrd++
+                    insertVariant(db, r.slot, v.first, v.second, v.third, maxOrd)
+                }
             }
         }
         // point each slot row at the variant matching its current name
@@ -423,24 +468,38 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         }
     }
 
-    fun exercises(day: String? = null): List<Exercise> = mutableListOf<Exercise>().also { l ->
-        val cols = "id, day, name, ord, sets, reps, rest, kind, muscle, equip, slot, variant"
-        val q = if (day == null) "SELECT $cols FROM ex ORDER BY day, ord"
-        else "SELECT $cols FROM ex WHERE day=? ORDER BY ord"
-        val c = if (day == null) null else arrayOf(day)
-        readableDatabase.rawQuery(q, c).use {
-            while (it.moveToNext()) l.add(
-                Exercise(
-                    it.getLong(0), it.getString(1), it.getString(2), it.getInt(3),
-                    it.getInt(4), it.getInt(5), it.getInt(6), it.getString(7),
-                    it.getString(8) ?: "", it.getString(9) ?: "",
-                    it.getString(10) ?: "", it.getLong(11)
+    /** archived slots are hidden from the program; pass [includeArchived] for history views */
+    fun exercises(day: String? = null, includeArchived: Boolean = false): List<Exercise> =
+        mutableListOf<Exercise>().also { l ->
+            val cols = "id, day, name, ord, sets, reps, rest, kind, muscle, equip, slot, variant, archived"
+            val w = ArrayList<String>()
+            if (!includeArchived) w.add("archived=0")
+            if (day != null) w.add("day=?")
+            val q = "SELECT $cols FROM ex" +
+                (if (w.isEmpty()) "" else " WHERE " + w.joinToString(" AND ")) + " ORDER BY day, ord"
+            val c = if (day == null) null else arrayOf(day)
+            readableDatabase.rawQuery(q, c).use {
+                while (it.moveToNext()) l.add(
+                    Exercise(
+                        it.getLong(0), it.getString(1), it.getString(2), it.getInt(3),
+                        it.getInt(4), it.getInt(5), it.getInt(6), it.getString(7),
+                        it.getString(8) ?: "", it.getString(9) ?: "",
+                        it.getString(10) ?: "", it.getLong(11), it.getInt(12) == 1
+                    )
                 )
-            )
+            }
         }
+
+    /** history rows keep pointing at their slot even after it is archived */
+    fun exercise(id: Long): Exercise? = exercises(includeArchived = true).firstOrNull { it.id == id }
+
+    /** hide a slot from the program, every logged set stays; use [deleteExercise] for good */
+    fun setArchived(id: Long, on: Boolean) {
+        val cv = ContentValues(); cv.put("archived", if (on) 1 else 0)
+        writableDatabase.update("ex", cv, "id=?", arrayOf(id.toString()))
     }
 
-    fun exercise(id: Long): Exercise? = exercises().firstOrNull { it.id == id }
+    fun archivedExercises(): List<Exercise> = exercises(includeArchived = true).filter { it.archived }
 
     // ---------- equipment variants ----------
     fun variants(slot: String): List<Variant> = vq("slot=?", arrayOf(slot))
@@ -517,7 +576,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         day: String, name: String, sets: Int, reps: Int, rest: Int, kind: String,
         muscle: String = "", equip: String = "barbell"
     ) {
-        val ord = count(readableDatabase, "ex")
+        val ord = (exercises(day).maxOfOrNull { it.order } ?: -1) + 1
         val slot = slug(name)
         val cv = ContentValues()
         cv.put("day", day); cv.put("name", name); cv.put("ord", ord)
@@ -554,25 +613,44 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
         }
     }
 
+    /** permanent removal, only offered for an archived slot: history goes with it */
     fun deleteExercise(id: Long) {
+        val slot = exercise(id)?.slot.orEmpty()
         writableDatabase.delete("s", "ex=?", arrayOf(id.toString()))
         writableDatabase.delete("ex", "id=?", arrayOf(id.toString()))
+        if (slot.isNotEmpty()) {
+            val left = readableDatabase.rawQuery(
+                "SELECT COUNT(*) FROM ex WHERE slot=?", arrayOf(slot)
+            ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+            if (left == 0) writableDatabase.delete("variant", "slot=?", arrayOf(slot))
+        }
     }
 
-    /** reorder within the same day by swapping stored ord values */
+    /** ord is a per-day number, so only ever swap with the neighbour shown in the same day */
     fun moveExercise(id: Long, up: Boolean) {
-        val all = exercises().sortedBy { it.order }
-        val cur = all.indexOfFirst { it.id == id }
+        val me = exercise(id) ?: return
+        val day = exercises(me.dayCode)
+        val cur = day.indexOfFirst { it.id == id }
         if (cur < 0) return
         val other = if (up) cur - 1 else cur + 1
-        if (other < 0 || other >= all.size) return
-        if (all[cur].dayCode != all[other].dayCode) return
+        if (other !in day.indices) return
         val db = writableDatabase
+        val a = day[cur]
+        val b = day[other]
         db.beginTransaction()
         try {
-            for (idx in intArrayOf(cur, other)) {
-                val cv = ContentValues(); cv.put("ord", if (idx == cur) other else cur)
-                db.update("ex", cv, "id=?", arrayOf(all[idx].id.toString()))
+            if (a.order == b.order) {
+                // duplicated ordinals from an old build: rewrite the day from what is on screen
+                day.forEachIndexed { i, e ->
+                    val cv = ContentValues()
+                    cv.put("ord", if (i == cur) other else if (i == other) cur else i)
+                    db.update("ex", cv, "id=?", arrayOf(e.id.toString()))
+                }
+            } else {
+                val c1 = ContentValues(); c1.put("ord", b.order)
+                val c2 = ContentValues(); c2.put("ord", a.order)
+                db.update("ex", c1, "id=?", arrayOf(a.id.toString()))
+                db.update("ex", c2, "id=?", arrayOf(b.id.toString()))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -849,6 +927,29 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null
     fun deleteFoodLog(id: Long) { writableDatabase.delete("foodlog", "id=?", arrayOf(id.toString())) }
 
     // ---------- photos ----------
+
+    /**
+     * A restored backup carries the paths from the machine that exported it. The image files are
+     * copied into this install's photo folder under the same names, so rewrite by basename.
+     */
+    fun rebasePhotoPaths(dir: String) {
+        val rows = ArrayList<Pair<Long, String>>()
+        readableDatabase.rawQuery("SELECT id, path FROM photo", null).use {
+            while (it.moveToNext()) rows.add(it.getLong(0) to (it.getString(1) ?: ""))
+        }
+        val db = writableDatabase
+        val base = dir.trimEnd('/')
+        for ((id, p) in rows) {
+            val name = p.substringAfterLast('/')
+            if (name.isEmpty()) continue
+            val want = "$base/$name"
+            if (p != want) {
+                val cv = ContentValues(); cv.put("path", want)
+                db.update("photo", cv, "id=?", arrayOf(id.toString()))
+            }
+        }
+    }
+
     fun photos(): List<PhotoRow> = mutableListOf<PhotoRow>().also { l ->
         readableDatabase.rawQuery("SELECT id, date, path, note FROM photo ORDER BY date DESC, id DESC", null).use {
             while (it.moveToNext()) l.add(PhotoRow(it.getLong(0), it.getString(1), it.getString(2), it.getString(3)))

@@ -589,7 +589,23 @@ private val FRONT = mapOf(
     "hams" to listOf(Offset(0.42f, 0.72f), Offset(0.58f, 0.72f)),
     "midback" to listOf(Offset(0.50f, 0.35f)),
     "rearDelt" to listOf(Offset(0.31f, 0.31f), Offset(0.69f, 0.31f)),
-    "triceps" to listOf(Offset(0.27f, 0.42f), Offset(0.73f, 0.42f))
+    "triceps" to listOf(Offset(0.27f, 0.42f), Offset(0.73f, 0.42f)),
+    "sideDelt" to listOf(Offset(0.275f, 0.325f), Offset(0.725f, 0.325f))
+)
+
+/** spots for a figure seen from behind — no chest/abs/quads here, that is the front map */
+private val BACK = mapOf(
+    "traps" to listOf(Offset(0.44f, 0.285f), Offset(0.56f, 0.285f)),
+    "midback" to listOf(Offset(0.43f, 0.36f), Offset(0.57f, 0.36f)),
+    "lats" to listOf(Offset(0.36f, 0.41f), Offset(0.64f, 0.41f)),
+    "rearDelt" to listOf(Offset(0.295f, 0.30f), Offset(0.705f, 0.30f)),
+    "sideDelt" to listOf(Offset(0.272f, 0.325f), Offset(0.728f, 0.325f)),
+    "triceps" to listOf(Offset(0.245f, 0.45f), Offset(0.755f, 0.45f)),
+    "biceps" to listOf(Offset(0.26f, 0.40f), Offset(0.74f, 0.40f)),
+    "forearms" to listOf(Offset(0.205f, 0.57f), Offset(0.795f, 0.57f)),
+    "glutes" to listOf(Offset(0.43f, 0.575f), Offset(0.57f, 0.575f)),
+    "hams" to listOf(Offset(0.42f, 0.70f), Offset(0.58f, 0.70f)),
+    "calves" to listOf(Offset(0.415f, 0.86f), Offset(0.585f, 0.86f))
 )
 
 @Composable
@@ -598,15 +614,26 @@ fun MuscleBody(muscles: Set<String>, back: Boolean, mod: Modifier, hi: Color = G
         val w = size.width
         val h = size.height
         val body = Bg3
+        val groove = Bg2
         val s = minOf(w, h)
         fun P(o: Offset) = Offset(o.x * w, o.y * h)
-        // torso
+        // torso: a front figure is a barrel that narrows at the waist, a back figure is a V
         val torso = Path().apply {
-            moveTo(w * 0.30f, h * 0.26f)
-            lineTo(w * 0.70f, h * 0.26f)
-            lineTo(w * 0.63f, h * 0.56f)
-            lineTo(w * 0.37f, h * 0.56f)
-            close()
+            if (back) {
+                moveTo(w * 0.27f, h * 0.26f)
+                lineTo(w * 0.73f, h * 0.26f)
+                lineTo(w * 0.65f, h * 0.42f)
+                lineTo(w * 0.60f, h * 0.56f)
+                lineTo(w * 0.40f, h * 0.56f)
+                lineTo(w * 0.35f, h * 0.42f)
+                close()
+            } else {
+                moveTo(w * 0.30f, h * 0.26f)
+                lineTo(w * 0.70f, h * 0.26f)
+                lineTo(w * 0.63f, h * 0.56f)
+                lineTo(w * 0.37f, h * 0.56f)
+                close()
+            }
         }
         drawPath(torso, body)
         drawCircle(body, s * 0.075f, Offset(w * 0.5f, h * 0.155f))
@@ -620,9 +647,27 @@ fun MuscleBody(muscles: Set<String>, back: Boolean, mod: Modifier, hi: Color = G
         drawLine(body, P(Offset(0.41f, 0.78f)), P(Offset(0.41f, 0.95f)), s * 0.07f, StrokeCap.Round)
         drawLine(body, P(Offset(0.58f, 0.56f)), P(Offset(0.59f, 0.78f)), s * 0.10f, StrokeCap.Round)
         drawLine(body, P(Offset(0.59f, 0.78f)), P(Offset(0.59f, 0.95f)), s * 0.07f, StrokeCap.Round)
-        // highlights (same silhouette geometry, back flag kept for future detail work)
+        // anatomy grooves so the two views read differently even before the highlights
+        if (back) {
+            drawCircle(body, s * 0.052f, Offset(w * 0.5f, h * 0.235f))          // neck
+            drawLine(groove, P(Offset(0.5f, 0.29f)), P(Offset(0.5f, 0.54f)), s * 0.018f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.37f, 0.32f)), P(Offset(0.47f, 0.30f)), s * 0.016f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.63f, 0.32f)), P(Offset(0.53f, 0.30f)), s * 0.016f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.36f, 0.40f)), P(Offset(0.43f, 0.52f)), s * 0.016f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.64f, 0.40f)), P(Offset(0.57f, 0.52f)), s * 0.016f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.5f, 0.55f)), P(Offset(0.5f, 0.60f)), s * 0.016f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.41f, 0.60f)), P(Offset(0.59f, 0.60f)), s * 0.014f, StrokeCap.Round)
+        } else {
+            drawLine(groove, P(Offset(0.5f, 0.28f)), P(Offset(0.5f, 0.40f)), s * 0.016f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.38f, 0.37f)), P(Offset(0.48f, 0.36f)), s * 0.014f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.62f, 0.37f)), P(Offset(0.52f, 0.36f)), s * 0.014f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.44f, 0.44f)), P(Offset(0.56f, 0.44f)), s * 0.012f, StrokeCap.Round)
+            drawLine(groove, P(Offset(0.44f, 0.49f)), P(Offset(0.56f, 0.49f)), s * 0.012f, StrokeCap.Round)
+        }
+        // highlights
+        val map = if (back) BACK else FRONT
         for (m in muscles) {
-            val spots = FRONT[m] ?: continue
+            val spots = map[m] ?: continue
             for (sp in spots) {
                 val r = when (m) {
                     "abs" -> s * 0.075f

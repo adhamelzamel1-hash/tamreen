@@ -25,6 +25,7 @@ object Store {
         db = Db.get(ctx)
         profile = db.loadProfile()
         openWorkout = db.openWorkout()?.id ?: -1L
+        RestTimer.load(ctx)
         ready = true
     }
 

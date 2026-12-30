@@ -80,6 +80,8 @@ fun SettingsScreen() {
 
     var backupMsg by remember { mutableStateOf<String?>(null) }
     var restoreSrc: Uri? by remember { mutableStateOf(null) }
+    // true right after a restore: the previous database is still on the phone
+    val canUndo = remember(rev) { Backup.canUndo(ctx) }
 
     val exportL = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -247,10 +249,27 @@ fun SettingsScreen() {
                 GhostButton("صدّر نسخة", { exportL.launch(Backup.suggestedName()) })
                 Spacer(Modifier.height(10.dp))
                 GhostButton("رجّع من نسخة", { importL.launch(arrayOf("application/zip", "*/*")) }, color = Amber)
+                if (canUndo) {
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton("تراجع عن الرجوع", {
+                        scope.launch {
+                            backupMsg = "برجّع..."
+                            val r = withContext(Dispatchers.IO) { Backup.undoRestore(ctx) }
+                            backupMsg = r.fold({ "تم — $it" }, { "فشل التراجع: ${it.message}" })
+                            Store.bump()
+                        }
+                    }, color = Purple)
+                }
                 backupMsg?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(it, color = if (it.startsWith("فشل")) Red else Green, fontSize = 14.sp)
                 }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "قبل أي رجّع، التطبيق بيحتفظ بنسخة من بياناتك الحالية. " +
+                        "لو رجّعت ملف غلط، دوس «تراجع عن الرجوع» وترجع بياناتك زي ما كانت.",
+                    style = Tiny, lineHeight = 19.sp
+                )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "حالياً: ${Store.db.count("wo")} تمرين · ${Store.db.count("s")} مجموعة · " +
@@ -261,7 +280,7 @@ fun SettingsScreen() {
 
             // ---- 7. about
             Card("عن التطبيق", Sub) {
-                Text("الإصدار 1.0", color = Txt, fontSize = 16.sp)
+                Text("الإصدار 1.1", color = Txt, fontSize = 16.sp)
                 Text("com.adham.tamreen", style = Small, modifier = Modifier.padding(top = 4.dp))
                 Text("كل بياناتك على الموبايل بس — مفيش إنترنت ولا حسابات", style = Small,
                     modifier = Modifier.padding(top = 8.dp))
@@ -275,7 +294,7 @@ fun SettingsScreen() {
     restoreSrc?.let { src ->
         ConfirmSheet(
             "رجّع من نسخة",
-            "ده بيمسح كل البيانات الحالية ويحط اللي في الملف — صور التقدّم كمان. صدّر نسخة دلوقتي لو مش متأكد.",
+            "ده بيحط اللي في الملف مكان البيانات الحالية — صور التقدّم كمان. البرنامج بيحتفظ بنسخة من بياناتك الحالية قبل ما يرجّع، فتقدر تتراجع لو الملف غلط.",
             yes = "رجّع",
             onYes = {
                 restoreSrc = null
@@ -368,7 +387,9 @@ private data class ExDraft(
 fun ProgramEditPage(dayCode: String) {
     val rev = Store.rev
     val list = remember(rev) { Store.db.exercises(dayCode) }
+    val hidden = remember(rev) { Store.db.archivedExercises().filter { it.dayCode == dayCode } }
     var draft by remember { mutableStateOf<ExDraft?>(null) }
+    var archiveId by remember { mutableStateOf<Long?>(null) }
     var delId by remember { mutableStateOf<Long?>(null) }
 
     Column(
@@ -393,8 +414,24 @@ fun ProgramEditPage(dayCode: String) {
                 e,
                 onEdit = { draft = ExDraft.of(e) },
                 onMove = { up -> Store.db.moveExercise(e.id, up); Store.bump() },
-                onDel = { delId = e.id }
+                onDel = { archiveId = e.id }
             )
+        }
+
+        if (hidden.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text("تمارين مستخبية من يوم $dayCode · ${hidden.size}", style = Small)
+            Text("مش داخلة في التمرين، لكن كل المجموعات اللي انت مسجلها لها قبل كده لسه موجودة في السجل.", style = Tiny, lineHeight = 19.sp)
+            hidden.forEach { e ->
+                ExCard(
+                    e,
+                    onEdit = { draft = ExDraft.of(e) },
+                    onMove = {},
+                    onDel = { delId = e.id },
+                    archived = true,
+                    onUnarchive = { Store.db.setArchived(e.id, false); Store.bump() }
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -424,11 +461,25 @@ fun ProgramEditPage(dayCode: String) {
         )
     }
 
+    archiveId?.let { id ->
+        ConfirmSheet(
+            "خبّي التمرين ده من البرنامج؟",
+            "هيختفي من يوم $dayCode ومن الجلسة الجاية، وكل المجموعات اللي انت مسجلها له هتفضل في السجل. تقدر ترجعه في أي وقت.",
+            yes = "خبّيه", yesColor = Amber,
+            onYes = {
+                Store.db.setArchived(id, true)
+                archiveId = null
+                Store.bump()
+            },
+            onNo = { archiveId = null }
+        )
+    }
+
     delId?.let { id ->
         ConfirmSheet(
-            "مسح التمرين",
-            "هيتمسح التمرين وكل المجموعات اللي انت مسجلها ليه، وده مرجعش تاني.",
-            yes = "امسحه",
+            "مسح نهائي",
+            "ده هيمسح التمرين وكل المجموعات اللي انت مسجلها له من السجل، وده مرجعش تاني. لو عايز تخفيه بس من غير ما تخسر سجله، دوس «خبّي» وهو لسه في البرنامج.",
+            yes = "امسحه نهائي",
             onYes = {
                 Store.db.deleteExercise(id)
                 delId = null
@@ -440,7 +491,10 @@ fun ProgramEditPage(dayCode: String) {
 }
 
 @Composable
-private fun ExCard(e: Exercise, onEdit: () -> Unit, onMove: (Boolean) -> Unit, onDel: () -> Unit) {
+private fun ExCard(
+    e: Exercise, onEdit: () -> Unit, onMove: (Boolean) -> Unit, onDel: () -> Unit,
+    archived: Boolean = false, onUnarchive: () -> Unit = {}
+) {
     val repsTxt = when {
         e.isHold -> "${e.sets}×${e.reps} ث"
         e.isCardio -> "${e.sets}×${e.reps} د"
@@ -458,16 +512,24 @@ private fun ExCard(e: Exercise, onEdit: () -> Unit, onMove: (Boolean) -> Unit, o
                     MiniTag(e.groupAr, Sub)
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                KeyBox("↑") { onMove(true) }
-                Spacer(Modifier.height(6.dp))
-                KeyBox("↓") { onMove(false) }
+            if (!archived) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    KeyBox("↑") { onMove(true) }
+                    Spacer(Modifier.height(6.dp))
+                    KeyBox("↓") { onMove(false) }
+                }
+                Spacer(Modifier.width(8.dp))
             }
-            Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Pill("عدّل", Blue, size = 13, onClick = onEdit)
                 Spacer(Modifier.height(6.dp))
-                Pill("مسح", Red, size = 13, onClick = onDel)
+                if (archived) {
+                    Pill("رجّع", Green, size = 13, onClick = onUnarchive)
+                    Spacer(Modifier.height(6.dp))
+                    Pill("امسح نهائي", Red, size = 13, onClick = onDel)
+                } else {
+                    Pill("خبّي", Amber, size = 13, onClick = onDel)
+                }
             }
         }
     }

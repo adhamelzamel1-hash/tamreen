@@ -1,8 +1,6 @@
 package com.adham.tamreen
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -40,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -115,15 +112,10 @@ fun PhotosPage() {
         if (uri == null) { capFile = null; err = "مش قادر يجهّز ملف الكاميرا" } else take.launch(uri)
     }
 
-    val camAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) capture() else err = "لازم تسمح بالكاميرا من الإعدادات"
-    }
-
     fun wantCamera() {
         addSheet = false
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-            capture()
-        else camAsk.launch(Manifest.permission.CAMERA)
+        // ACTION_IMAGE_CAPTURE runs in the camera app, so the CAMERA permission is not needed
+        capture()
     }
 
     fun tapPhoto(p: PhotoRow) {
@@ -199,7 +191,7 @@ fun PhotosPage() {
         Sheet(onDismiss = { addSheet = false }, title = "صورة جديدة") {
             PhotoDateRow(addDate, ctx) { addDate = it }
             Spacer(Modifier.height(16.dp))
-            BigButton("اكلم بالكاميرا", { wantCamera() })
+            BigButton("📷  صور بالكاميرا", { wantCamera() })
             Spacer(Modifier.height(10.dp))
             GhostButton("من الألبوم", { addSheet = false; gallery.launch("image/*") })
             err?.let {

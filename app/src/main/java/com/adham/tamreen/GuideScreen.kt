@@ -115,6 +115,11 @@ fun GuideSheet(ex: Exercise, onDismiss: () -> Unit) {
                     Alignment.Center
                 ) {
                     MuscleBody(g.muscles, g.viewBack, Modifier.fillMaxSize().padding(8.dp))
+                    Text(
+                        if (g.viewBack) "من الخلف" else "من الأمام",
+                        style = Tiny,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    )
                 }
                 Spacer(Modifier.width(14.dp))
                 Column {

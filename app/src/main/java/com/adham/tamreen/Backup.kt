@@ -14,10 +14,86 @@ object Backup {
 
     fun suggestedName(): String = "tamreen-backup-${today()}.zip"
 
+    private fun snapDir(ctx: Context) = File(ctx.filesDir, "pre_restore")
+
+    private fun killJournals(target: File) {
+        File(target.absolutePath + "-wal").delete()
+        File(target.absolutePath + "-shm").delete()
+        File(target.absolutePath + "-journal").delete()
+    }
+
+    /** keep the state as it is right now so a restore that turns out wrong can be rolled back */
+    private fun snapshot(ctx: Context) {
+        val d = snapDir(ctx)
+        d.listFiles()?.forEach { it.deleteRecursively() }
+        d.mkdirs()
+        Store.db.checkpoint()
+        ctx.getDatabasePath(DB_NAME).copyTo(File(d, DB_NAME), overwrite = true)
+        val pd = File(d, "photos").apply { mkdirs() }
+        Img.dir(ctx).listFiles()?.forEach { it.copyTo(File(pd, it.name), overwrite = true) }
+    }
+
+    fun canUndo(ctx: Context): Boolean = File(snapDir(ctx), DB_NAME).exists()
+
+    /** put back whatever snapshot() saved, i.e. the data from before the last restore */
+    fun undoRestore(ctx: Context): Result<String> {
+        val d = snapDir(ctx)
+        val keep = File(d, DB_NAME)
+        if (!keep.exists()) return Result.failure(Exception("مفيش نسخة محفوظة من قبل الرجوع"))
+        return try {
+            Store.db.checkpoint()
+            Db.closeForSwap()
+            val target = ctx.getDatabasePath(DB_NAME)
+            target.delete()
+            killJournals(target)
+            keep.copyTo(target, overwrite = true)
+            val live = Img.dir(ctx).apply { mkdirs() }
+            live.listFiles()?.forEach { it.delete() }
+            File(d, "photos").listFiles()?.forEach { it.copyTo(File(live, it.name), overwrite = true) }
+            Store.db = Db.reopen(ctx)
+            Store.db.rebasePhotoPaths(live.absolutePath)
+            Store.bump()
+            Result.success("رجعت كل البيانات زي ما كانت قبل الاسترجاع")
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** reject anything that is not a readable tamreen database before a single file is touched */
+    private fun validateDb(f: File): String? {
+        var db: android.database.sqlite.SQLiteDatabase? = null
+        return try {
+            db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                f.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+            val version = db.rawQuery("PRAGMA user_version", null).use {
+                if (it.moveToFirst()) it.getInt(0) else 0
+            }
+            if (version < 1) return "الملف مفيهوش بيانات تمرين"
+            if (version > DB_VERSION) return "النسخة دي اتعملت ببرنامج أحدث من اللي عندك"
+            for (t in listOf("profile", "day", "ex", "wo", "s", "bw", "food", "photo")) {
+                val found = db.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(t)
+                ).use { it.moveToFirst() }
+                if (!found) return "الملف ناقص جدول $t — مش نسخة تمرين كاملة"
+            }
+            val sound = db.rawQuery("PRAGMA quick_check", null).use {
+                it.moveToFirst() && it.getString(0) == "ok"
+            }
+            if (!sound) return "الملف بايظ، الاسترجاع مرفوض"
+            null
+        } catch (e: Exception) {
+            "مقدرتش أفتح الملف أتأكد منه: ${e.message}"
+        } finally {
+            try { db?.close() } catch (e: Exception) {}
+        }
+    }
+
     private fun manifest(counts: JSONObject): String = JSONObject().apply {
         put("app", "tamreen")
         put("format", 1)
-        put("version", "1.0")
+        put("version", "1.1")
+        put("db", DB_VERSION)
         put("exported", System.currentTimeMillis())
         put("counts", counts)
     }.toString()
@@ -99,21 +175,25 @@ object Backup {
             val app = info.optString("app", "")
             if (app.isNotEmpty() && app != "tamreen") return Result.failure(Exception("الملف ده من برنامج تاني"))
 
+            // schema check happens before anything on the phone is touched
+            validateDb(db)?.let { return Result.failure(Exception(it)) }
+
             // swap time: close handles, drop live files, copy the backup in
+            snapshot(ctx)
             Store.db.checkpoint()
             Db.closeForSwap()
             val target = ctx.getDatabasePath(DB_NAME)
             target.delete()
-            File(target.absolutePath + "-wal").delete()
-            File(target.absolutePath + "-shm").delete()
-            File(target.absolutePath + "-journal").delete()
+            killJournals(target)
             db.copyTo(target, overwrite = true)
 
-            val livePhotos = Img.dir(ctx)
+            val livePhotos = Img.dir(ctx).apply { mkdirs() }
             livePhotos.listFiles()?.forEach { it.delete() }
             photoDir.listFiles()?.forEach { p -> p.copyTo(File(livePhotos, p.name), overwrite = true) }
 
             Store.db = Db.reopen(ctx)
+            // the exported paths belong to another install; point them at this device's folder
+            Store.db.rebasePhotoPaths(livePhotos.absolutePath)
             Store.bump()
             val c = info.optJSONObject("counts")
             val msg = if (c != null)

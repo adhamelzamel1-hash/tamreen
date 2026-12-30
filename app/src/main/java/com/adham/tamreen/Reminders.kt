@@ -33,6 +33,19 @@ object Reminders {
                     description = "تذكير وزن نفسك 3 مرات كل أسبوع"
                 }
             )
+            nm.createNotificationChannel(
+                NotificationChannel(CH_REST, "مؤقت الراحة", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "بيّن الوقت الفاضل في الراحة بين المجموعات"
+                }
+            )
+            // the alert itself comes from Feedback, so the channel stays quiet on purpose
+            nm.createNotificationChannel(
+                NotificationChannel(CH_REST_DONE, "انتهت الراحة", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "تنبيه لما الراحة تخلص"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
         }
     }
 

@@ -342,11 +342,14 @@ fun Sheet(onDismiss: () -> Unit, title: String? = null, content: @Composable () 
 }
 
 @Composable
-fun ConfirmSheet(title: String, msg: String, yes: String = "امسح", onYes: () -> Unit, onNo: () -> Unit) {
+fun ConfirmSheet(
+    title: String, msg: String, yes: String = "امسح",
+    yesColor: Color = Red, onYes: () -> Unit, onNo: () -> Unit
+) {
     Sheet(onNo, title) {
         Text(msg, color = Sub, fontSize = 16.sp, lineHeight = 24.sp)
         Spacer(Modifier.height(20.dp))
-        BigButton(yes, onYes, color = Red, height = 58.dp)
+        BigButton(yes, onYes, color = yesColor, height = 58.dp)
         Spacer(Modifier.height(10.dp))
         GhostButton("إلغاء", onNo, color = Sub, height = 54.dp)
     }
