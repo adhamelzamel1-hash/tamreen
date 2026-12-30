@@ -22,7 +22,42 @@ Interface is Egyptian Arabic, RTL, dark theme, big tap targets, works in airplan
 - **History** — calendar of sessions and a per-exercise top-set chart
 - **Progress photos** — stored locally, side-by-side compare
 - **Reminders** — optional workout-day and weigh-in notifications
-- **Backup** — export/import a single file
+- **Backup** — export/import a single file, with an automatic pre-restore copy you can undo
+- **Update button** — Settings checks the GitHub release channel, downloads the APK, verifies its
+  sha256 against the published digest, then hands it to the installer
+
+## Download
+
+Latest signed release: [releases/latest](https://github.com/adhamelzamel1-hash/tamreen/releases/latest)
+(`Tamreen-<version>.apk`). Package name `com.adham.tamreen`, minSdk 26. Install over an existing
+version keeps all history — the database migrations are additive.
+
+## What changed in 1.1
+
+The fix round — no new screens:
+
+- Rest countdown runs in a foreground service, so it survives leaving the workout screen and locking
+  the phone; the shade notification shows the remaining time with a **stop** button, the end alert has
+  a **silence** button, and ±15 s moves the end moment instead of restarting the full duration.
+- Android Back pops one step (sub-pages and sheets) instead of quitting.
+- Finishing a session with zero logged sets asks first: «لسه ما سجلتش أي مجموعة — تخلص برضه؟».
+- «بدل مكان …» only appears when the exercise really sits on a different equipment variant (variant ids).
+- Muscle map gained a side-delt spot and a real back view; back-oriented guides now draw from behind.
+- Arabic copy pass (تجديف، ماكينة، الترايسبس، حزام المقاومة، صدر فراخ …) and proofread guide cues.
+- Restore validates the backup first (schema, `user_version`, `quick_check`), snapshots the current
+  database before swapping, and rebases photo paths.
+- Deleting a program exercise archives it instead; permanent delete lives in the archived list.
+- Per-day exercise reorder fixed, and new exercises append after the last row of *that* day.
+- Logging a set on another variant no longer overwrites the other one silently, and «أفضل» excludes
+  the set you are logging right now.
+- Content seeding is idempotent on app upgrade (version stamp in `profile`), and the unused CAMERA
+  permission is gone.
+
+## Network
+
+The app is offline-first. `INTERNET` exists for one moment only: the update button in Settings. No
+telemetry, no analytics, no account, no data leaves the phone otherwise, and the workout, history,
+photos and backup all work in airplane mode.
 
 ## Build
 
