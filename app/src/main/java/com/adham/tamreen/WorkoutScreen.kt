@@ -212,7 +212,7 @@ private fun SessionPane(wo: Workout) {
     LaunchedEffect(now, restEnd) {
         if (restEnd > 0 && now > restEnd + 1500 && !fired) {
             fired = true
-            Feedback.restOver(ctx, Store.profile.soundOn, Store.profile.vibrateOn)
+            fireRestAlert(ctx, Store.profile.soundOn, Store.profile.vibrateOn)
             RestTimer.complete(ctx)
             doneBanner = true
         }

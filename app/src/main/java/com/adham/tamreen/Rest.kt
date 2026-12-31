@@ -24,7 +24,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 const val CH_REST = "rest_countdown"
 const val CH_REST_DONE = "rest_done"
@@ -70,6 +69,7 @@ object RestTimer {
         endAt = System.currentTimeMillis() + rem * 1000L
         if (rem > totalSec) totalSec = rem
         write(ctx)
+        RestService.run(ctx)
     }
 
     fun stop(ctx: Context) {
@@ -131,6 +131,34 @@ class RestService : Service() {
 
     private var scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var loop: kotlinx.coroutines.Job? = null
+    private var firedAt = 0L
+
+    /**
+     * Without this the phone dozes between ticks once the screen is off, and the end of the rest can
+     * arrive many seconds late. It is released with the service and capped so it cannot leak.
+     */
+    private var wake: android.os.PowerManager.WakeLock? = null
+    private var wakeUntil = 0L
+
+    private fun releaseWake() {
+        wakeUntil = 0L
+        runCatching { wake?.let { if (it.isHeld) it.release() } }
+        wake = null
+    }
+
+    /** held only for as long as the countdown plus a minute of slack, so it can never outlive the rest */
+    private fun holdWake() {
+        val left = (RestTimer.endAt - System.currentTimeMillis()).coerceAtLeast(0L) + 60_000L
+        val until = android.os.SystemClock.elapsedRealtime() + left
+        if (wake?.isHeld == true && until <= wakeUntil) return
+        releaseWake()
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "tamreen:rest")
+                .apply { acquire(left) }
+            wakeUntil = until
+        } catch (e: Exception) {}
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -150,6 +178,7 @@ class RestService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        holdWake()
         if (loop?.isActive != true) {
             if (!scope.isActive) scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             loop = scope.launch { tick() }
@@ -160,33 +189,26 @@ class RestService : Service() {
     private suspend fun tick() {
         var last = -1
         while (coroutineContext.isActive) {
+            if (RestTimer.endAt <= 0L) { stopSelf(); return }
             val ms = RestTimer.rawRemainMs()
-            if (ms < 0) { stopSelf(); return }
-            val rem = ((ms + 999) / 1000L).toInt().coerceAtLeast(0)
-            if (rem <= 0) { withContext(Dispatchers.Main) { fire() }; return }
+            if (ms <= 0L) { fire(); return }
+            val rem = ((ms + 999) / 1000L).toInt()
             if (rem != last) {
                 last = rem
                 try { NotificationManagerCompat.from(this).notify(NOTIF, build(rem)) } catch (e: Exception) {}
             }
-            delay(1000)
+            delay(if (ms < 1200L) ms else 1000L)
         }
     }
 
     private fun fire() {
+        val end = RestTimer.endAt
+        if (end <= 0L || firedAt == end) return
+        firedAt = end
         val p = runCatching { Db.get(this).loadProfile() }.getOrNull()
-        Feedback.restOver(this, p?.soundOn ?: true, p?.vibrateOn ?: true)
-        val text = "يلا يا بطل — المجموعة الجاية${if (RestTimer.label.isEmpty()) "" else " بعد ${RestTimer.label}"}"
-        val n = NotificationCompat.Builder(this, CH_REST_DONE)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("الراحة خلصت ⏱")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setAutoCancel(true)
-            .addAction(0, "اسكت", stopIntent(DONE + 1, alert = true))
-            .setContentIntent(openIntent(DONE))
-            .build()
-        try { NotificationManagerCompat.from(this).notify(DONE, n) } catch (e: SecurityException) {}
+        runCatching { fireRestAlert(this, p?.soundOn ?: true, p?.vibrateOn ?: true) }
         RestTimer.complete(this)
+        releaseWake()
         stopSelf()
     }
 
@@ -203,18 +225,9 @@ class RestService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(RestTimer.totalSec.coerceAtLeast(1), (RestTimer.totalSec - rem).coerceIn(0, RestTimer.totalSec), false)
             .setContentIntent(openIntent(NOTIF))
-            .addAction(0, "إيقاف", stopIntent(NOTIF + 2))
-            .setDeleteIntent(stopIntent(NOTIF + 1))
+            .addAction(0, "إيقاف", restStopIntent(this, NOTIF + 2))
+            .setDeleteIntent(restStopIntent(this, NOTIF + 1))
             .build()
-    }
-
-    /** the shade gets a real stop button, not just a swipe */
-    private fun stopIntent(req: Int, alert: Boolean = false): PendingIntent {
-        val i = Intent(this, RestStopReceiver::class.java)
-        if (alert) i.putExtra("mode", "alert")
-        return PendingIntent.getBroadcast(
-            this, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
     }
 
     private fun openIntent(id: Int): PendingIntent {
@@ -228,9 +241,48 @@ class RestService : Service() {
     override fun onDestroy() {
         loop?.cancel()
         scope.cancel()
+        releaseWake()
         NotificationManagerCompat.from(this).cancel(NOTIF)
         super.onDestroy()
     }
+}
+
+/** the shade gets a real stop button, not just a swipe */
+internal fun restStopIntent(ctx: Context, req: Int, alert: Boolean = false): PendingIntent {
+    val i = Intent(ctx, RestStopReceiver::class.java)
+    if (alert) i.putExtra("mode", "alert")
+    return PendingIntent.getBroadcast(
+        ctx, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+}
+
+/**
+ * The moment a rest ends: tone, buzz and the heads-up. Both the service and the open workout screen
+ * call this, because under doze the screen ticker can notice the zero first and the service never
+ * reaches its own fire().
+ */
+internal fun fireRestAlert(ctx: Context, soundOn: Boolean, vibrateOn: Boolean) {
+    Feedback.restOver(ctx, soundOn, vibrateOn)
+    val text = "يلا يا بطل — المجموعة الجاية${if (RestTimer.label.isEmpty()) "" else " بعد ${RestTimer.label}"}"
+    val open = Intent(ctx, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra("open_tab", "workout")
+    }
+    val n = NotificationCompat.Builder(ctx, CH_REST_DONE)
+        .setSmallIcon(R.drawable.ic_launcher_foreground)
+        .setContentTitle("الراحة خلصت ⏱")
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setAutoCancel(true)
+        .addAction(0, "اسكت", restStopIntent(ctx, RestService.DONE + 1, alert = true))
+        .setContentIntent(
+            PendingIntent.getActivity(
+                ctx, RestService.DONE, open,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        )
+        .build()
+    try { NotificationManagerCompat.from(ctx).notify(RestService.DONE, n) } catch (e: Exception) {}
 }
 
 /** swiping the countdown away, or either shade button, comes through here */
