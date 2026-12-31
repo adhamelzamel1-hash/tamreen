@@ -79,19 +79,30 @@ class MainActivity : ComponentActivity() {
         if (!Store.ready) Store.init(this)
         Reminders.ensureChannels(this)
         Reminders.scheduleAll(this)
-        intent?.getStringExtra("open_tab")?.let {
-            Store.tab = when (it) {
-                "workout" -> Tab.Workout
-                "track" -> Tab.Track
-                "food" -> Tab.Food
-                else -> Tab.Home
-            }
-        }
+        applyTab(intent)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 TamreenTheme { AppRoot() }
             }
         }
+    }
+
+    /** the notifications carry open_tab; a warm start only reaches here, so honour it too */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyTab(intent)
+    }
+
+    private fun applyTab(i: android.content.Intent?) {
+        val t = i?.getStringExtra("open_tab") ?: return
+        Store.tab = when (t) {
+            "workout" -> Tab.Workout
+            "track" -> Tab.Track
+            "food" -> Tab.Food
+            else -> Tab.Home
+        }
+        Store.bump()
     }
 
     override fun onResume() {
