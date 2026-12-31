@@ -27,6 +27,24 @@ Interface is Egyptian Arabic, RTL, dark theme, big tap targets, works in airplan
   sha256 against the published digest, then hands it to the installer. Tested by running an older
   build forward: check → download → hash match → install, with the database untouched.
 
+## Screenshots
+
+Captured on the phone (Samsung, 1440×3200, dark theme, RTL):
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/workout-tab.png" width="200" alt="Workout tab"><br><sub>Today's day from the<br>A→B→C→D rotation</sub></td>
+    <td align="center"><img src="docs/screenshots/session-variants.png" width="200" alt="Session with equipment swap"><br><sub>Live session — one-tap<br>variant swap, «الجهاز مشغول؟»</sub></td>
+    <td align="center"><img src="docs/screenshots/guide-front.png" width="200" alt="Exercise guide, front view"><br><sub>Animated guide: poses,<br>rep loop, muscles up front</sub></td>
+    <td align="center"><img src="docs/screenshots/guide-back.png" width="200" alt="Exercise guide, back view"><br><sub>Back-oriented movements<br>draw from behind</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/library.png" width="200" alt="Exercise library"><br><sub>Library filtered<br>by equipment</sub></td>
+    <td align="center"><img src="docs/screenshots/finish-guard.png" width="200" alt="Finish guard"><br><sub>Guard when nothing<br>has been logged yet</sub></td>
+    <td align="center"><img src="docs/screenshots/backup-update.png" width="200" alt="Backup and update"><br><sub>Restore result and the<br>GitHub update channel</sub></td>
+  </tr>
+</table>
+
 ## Download
 
 Latest signed release: [releases/latest](https://github.com/adhamelzamel1-hash/tamreen/releases/latest)
