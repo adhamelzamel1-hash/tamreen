@@ -24,7 +24,8 @@ Interface is Egyptian Arabic, RTL, dark theme, big tap targets, works in airplan
 - **Reminders** — optional workout-day and weigh-in notifications
 - **Backup** — export/import a single file, with an automatic pre-restore copy you can undo
 - **Update button** — Settings checks the GitHub release channel, downloads the APK, verifies its
-  sha256 against the published digest, then hands it to the installer
+  sha256 against the published digest, then hands it to the installer. Tested by running an older
+  build forward: check → download → hash match → install, with the database untouched.
 
 ## Download
 
