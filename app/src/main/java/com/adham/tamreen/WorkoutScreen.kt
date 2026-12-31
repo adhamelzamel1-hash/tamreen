@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -85,7 +86,7 @@ private fun StartPane() {
     ) {
         Text("ابدأ تمرين", style = H1)
         Spacer(Modifier.height(4.dp))
-        Text("الدور بيكمل أوتوماتيك A ← B ← C ← D", style = Small)
+        Text("الدور بيكمل أوتوماتيك: A / B / C / D", style = Small)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DAY_ORDER.forEach { c ->
@@ -124,7 +125,7 @@ private fun StartPane() {
             Store.bump()
         })
         Spacer(Modifier.height(12.dp))
-        GhostButton("📖  مكتبة التمارين", { Store.push(Screen.Library) }, Purple, height = 56.dp)
+        GhostButton("مكتبة التمارين", { Store.push(Screen.Library) }, Purple, 56.dp, icon = GIcon.Book)
         Spacer(Modifier.height(14.dp))
         Text("التمارين", style = H3)
         Spacer(Modifier.height(10.dp))
@@ -274,7 +275,7 @@ private fun SessionPane(wo: Workout) {
                         .background(Bg1)
                         .clickable { askCancel = true },
                     Alignment.Center
-                ) { Text("✕", color = Dim, fontSize = 22.sp) }
+                ) { Ico(GIcon.Close, Modifier.size(21.dp), Dim, 1.15f) }
             }
             Spacer(Modifier.height(10.dp))
             Box(
@@ -305,7 +306,7 @@ private fun SessionPane(wo: Workout) {
             }
 
             Spacer(Modifier.height(8.dp))
-            BigButton("خلص التمرين ✓", { if (doneSets == 0) askFinish = true else closeSession() }, Green, height = 66.dp)
+            BigButton("خلص التمرين", { if (doneSets == 0) askFinish = true else closeSession() }, Green, height = 66.dp, icon = GIcon.Check)
             Spacer(Modifier.height(16.dp))
         }
 
@@ -325,7 +326,13 @@ private fun SessionPane(wo: Workout) {
                     .clip(ShapePill)
                     .background(Green)
                     .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) { Text("يلا يا بطل 🔥  الراحة خلصت", color = Bg0, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Ico(GIcon.Flame, Modifier.size(19.dp), Bg0, 1.1f)
+                    Spacer(Modifier.width(9.dp))
+                    Text("يلا يا بطل — الراحة خلصت", color = Bg0, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 
@@ -396,6 +403,17 @@ private fun ExerciseCard(
     val slotDefault = remember(ex.id, ex.slot) { db.variants(ex.slot).firstOrNull() }
     val swapped = slotDefault != null && ex.variantId > 0 && ex.variantId != slotDefault.id
     val allDone = mine.size >= (if (ex.isCardio) 1 else ex.sets)
+    val n = if (ex.isCardio) 1 else maxOf(ex.sets, mine.maxOfOrNull { it.setNo } ?: 0)
+    // the big button always aims at the first empty set slot; the chips stay for editing a specific one
+    val next = (1..n).firstOrNull { i -> mine.none { it.setNo == i } } ?: n
+    val hist = if (prev.isNotEmpty()) {
+        "آخر مرة: " + prev.take(3).joinToString(" ") { setTxt(ex, it) } +
+            if (best != null && best.volume > 0) "  •  أفضل ${d1(best.weight)}×${best.reps}" else ""
+    } else if (best != null && best.volume > 0) {
+        "أول مرة بالشغل ده  •  أفضل ${d1(best.weight)}×${best.reps}"
+    } else {
+        "أول مرة للتمرين ده — اختار وزن مريح وتسيطر على الحركة"
+    }
 
     Column(
         Modifier
@@ -405,11 +423,12 @@ private fun ExerciseCard(
             .background(if (allDone) GreenDim.copy(alpha = 0.45f) else Bg1)
             .padding(14.dp)
     ) {
+        // ---------- primary: thumbnail + name + target + one big log button
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(68.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(Bg2)
                     .clickable { onGuide() }
             ) {
@@ -423,98 +442,84 @@ private fun ExerciseCard(
                 }
                 Box(
                     Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(3.dp)
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
                         .clip(CircleShape)
-                        .background(Bg0.copy(alpha = 0.75f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                ) { Text("؟", color = Sub, fontSize = 10.sp) }
+                        .background(Bg0.copy(alpha = 0.72f))
+                        .padding(2.dp)
+                ) { Ico(GIcon.Info, Modifier.size(11.dp), Sub, 1.15f) }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(ex.nameAr, style = H3, modifier = Modifier.clickable { onGuide() })
-                Spacer(Modifier.height(3.dp))
+                Text(ex.nameAr, style = H3, maxLines = 2, modifier = Modifier.clickable { onGuide() })
+                Spacer(Modifier.height(4.dp))
                 if (swapped) {
                     Text("بدل مكان ${arEx(slotDefault!!.name)}", color = Purple, fontSize = 11.sp)
                     Spacer(Modifier.height(3.dp))
                 }
-                Text(setLabel(ex) + "  •  راحة ${Store.restFor(ex)} ث", style = Small)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                if (best != null && best.volume > 0) {
-                    Text("أفضل: ${d1(best.weight)}×${best.reps}", color = Dim, fontSize = 11.sp)
-                }
-                if (prev.isNotEmpty()) {
-                    Text(
-                        "آخر مرة: " + prev.take(3).joinToString(" ") { setTxt(ex, it) },
-                        color = Sub, fontSize = 12.sp, maxLines = 1
-                    )
-                } else {
-                    Text("أول مرة", color = Amber, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(setLabel(ex), color = Txt, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Text("راحة ${Store.restFor(ex)} ث", color = Dim, fontSize = 12.sp)
                 }
             }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.width(10.dp))
             Box(
                 Modifier
-                    .weight(1.25f)
-                    .height(46.dp)
+                    .width(84.dp)
+                    .height(66.dp)
                     .clip(ShapeBtn)
-                    .background(Bg2)
-                    .border2(Purple)
-                    .clickable { onVariant(false) },
+                    .background(if (allDone) Green.copy(alpha = 0.2f) else Green)
+                    .clickable { onSet(next) },
                 Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(22.dp)) { EquipIcon(ex.equipKey, Modifier.fillMaxSize(), Purple) }
-                    Spacer(Modifier.width(7.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Ico(
+                        if (allDone) GIcon.Check else GIcon.Plus, Modifier.size(21.dp),
+                        if (allDone) Green else Color.White, 1.35f
+                    )
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        "الأداة: ${EQUIP_AR[ex.equipKey] ?: ex.equipKey} — بدّل",
-                        color = Txt, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        when {
+                            ex.isCardio || ex.isHold -> "سجّل"
+                            allDone -> "خلصت"
+                            else -> "مجموعة $next"
+                        },
+                        color = if (allDone) Green else Color.White, fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1
                     )
                 }
             }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(46.dp)
-                    .clip(ShapeBtn)
-                    .background(Amber.copy(alpha = 0.14f))
-                    .border2(Amber)
-                    .clickable { onVariant(true) },
-                Alignment.Center
-            ) { Text("الجهاز متحجز؟", color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }
 
-        if (hint) {
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("+2.5 $KG", Amber, filled = true, size = 13)
-                Spacer(Modifier.width(8.dp))
-                Text("حققت كل التكرارات المرة دي — زوّد الشغل", color = Amber, fontSize = 12.sp)
-            }
-        }
+        // ---------- what the last session looked like, quiet on purpose
+        Spacer(Modifier.height(9.dp))
+        Text(hist, color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
-        Spacer(Modifier.height(12.dp))
-        val n = if (ex.isCardio) 1 else maxOf(ex.sets, mine.maxOfOrNull { it.setNo } ?: 0)
+        // ---------- set chips: big enough to hit with sweaty hands
+        Spacer(Modifier.height(10.dp))
         if (ex.isCardio) {
             val s = mine.firstOrNull()
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
+                    .height(64.dp)
                     .clip(ShapeBtn)
                     .background(if (s != null) Green.copy(alpha = 0.2f) else Bg2)
                     .border2(if (s != null) Green else Line)
                     .clickable { onSet(1) },
                 Alignment.Center
             ) {
-                Text(
-                    if (s == null) "سجّل ${ex.reps} دقيقة" else "✓ ${s.reps} دقيقة",
-                    color = if (s == null) Sub else Green, fontSize = 17.sp, fontWeight = FontWeight.Bold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (s != null) {
+                        Ico(GIcon.Check, Modifier.size(19.dp), Green, 1.25f)
+                        Spacer(Modifier.width(9.dp))
+                    }
+                    Text(
+                        if (s == null) "سجّل ${ex.reps} دقيقة" else "${s.reps} دقيقة",
+                        color = if (s == null) Sub else Green, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                    )
+                }
             }
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -522,25 +527,79 @@ private fun ExerciseCard(
                     val s = mine.firstOrNull { it.setNo == i }
                     Box(
                         Modifier
-                            .width(if (n > 6) 82.dp else 96.dp)
-                            .height(64.dp)
+                            .width(if (n > 6) 92.dp else 104.dp)
+                            .height(72.dp)
                             .clip(ShapeBtn)
-                            .background(if (s != null) Green.copy(alpha = 0.18f) else Bg2)
-                            .border2(if (s != null) Green else Line)
+                            .background(if (s != null) Green.copy(alpha = 0.2f) else Bg2)
+                            .border2(if (s != null) Green else if (i == next) Blue else Line)
                             .clickable { onSet(i) },
                         Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("$i", color = if (s != null) Green else Dim, fontSize = 11.sp)
+                            Text("$i", color = if (s != null) Green else Sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (s == null) "—" else setTxt(ex, s),
-                                color = if (s != null) Txt else Sub, fontSize = 16.sp, fontWeight = FontWeight.Bold
+                                if (s == null) "+" else setTxt(ex, s),
+                                color = if (s != null) Txt else Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold
                             )
+                        }
+                        if (s != null) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(5.dp)
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(Green),
+                                Alignment.Center
+                            ) { Ico(GIcon.Check, Modifier.size(11.dp), Bg0, 1.6f) }
                         }
                     }
                 }
             }
         }
+
+        if (hint) {
+            Spacer(Modifier.height(11.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill("+2.5 $KG", Amber, filled = true, size = 13)
+                Spacer(Modifier.width(8.dp))
+                Text("حققت كل التكرارات المرة دي — زوّد الشغل", color = Amber, fontSize = 12.sp)
+            }
+        }
+
+        // ---------- secondary actions: reachable, but they no longer shout
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ActChip(GIcon.Book, "الطريقة", Blue, Modifier.weight(1f)) { onGuide() }
+            ActChip(null, EQUIP_AR[ex.equipKey] ?: ex.equipKey, Purple, Modifier.weight(1f), ex.equipKey) { onVariant(false) }
+            ActChip(GIcon.Warn, "متحجز", Amber, Modifier.weight(1f)) { onVariant(true) }
+        }
+    }
+}
+
+/** small secondary action used in the exercise card strip */
+@Composable
+private fun ActChip(g: GIcon?, label: String, tint: Color, mod: Modifier, equip: String? = null, onTap: () -> Unit) {
+    Row(
+        mod
+            .height(42.dp)
+            .clip(ShapeBtn)
+            .background(tint.copy(alpha = 0.12f))
+            .border2(tint.copy(alpha = 0.45f))
+            .clickable { onTap() },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (equip != null) {
+            Box(Modifier.size(17.dp)) { EquipIcon(equip, Modifier.fillMaxSize(), tint) }
+        } else if (g != null) {
+            Ico(g, Modifier.size(16.dp), tint, 1.15f)
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -599,7 +658,7 @@ private fun VariantSheet(
             if (opts.isEmpty()) {
                 Empty("مفيش بدائل محفوظة للعضلة دي — تقدر تضيف واحد من مكتبة التمارين")
                 Spacer(Modifier.height(10.dp))
-                GhostButton("📖  المكتبة", { onDismiss(); Store.push(Screen.Library) }, Purple, height = 54.dp)
+                GhostButton("المكتبة", { onDismiss(); Store.push(Screen.Library) }, Purple, 54.dp, icon = GIcon.Book)
             }
             opts.forEach { v ->
                 val on = v.id == ex.variantId
@@ -633,7 +692,11 @@ private fun VariantSheet(
                         }
                     }
                     if (on) {
-                        Text("✓ الحالية", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Ico(GIcon.Check, Modifier.size(16.dp), Green, 1.25f)
+                            Spacer(Modifier.width(5.dp))
+                            Text("الحالية", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     } else {
                         Box(
                             Modifier
@@ -641,7 +704,7 @@ private fun VariantSheet(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Purple.copy(alpha = 0.16f)),
                             Alignment.Center
-                        ) { Text("⇄", color = Purple, fontSize = 19.sp) }
+                        ) { Ico(GIcon.Swap, Modifier.size(20.dp), Purple, 1.1f) }
                     }
                 }
             }
@@ -725,7 +788,7 @@ private fun SetSheet(
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("⚠", color = Amber, fontSize = 17.sp)
+                Ico(GIcon.Warn, Modifier.size(21.dp), Amber, 1.1f)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "المجموعة $setNo مسجلة" + (if (wasName.isEmpty()) " على أداة تانية" else " على $wasName") +
@@ -762,46 +825,40 @@ private fun RestBar(remain: Int, total: Int, onAdj: (Int) -> Unit, onSkip: () ->
             .fillMaxWidth()
             .background(Bg1)
             .systemBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Ring(1f - remain.toFloat() / maxOf(total, 1), Amber, size = 58.dp, stroke = 7.dp) {
-                Text(mmss(remain), color = Txt, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(3.dp).background(Amber.copy(alpha = 0.75f)))
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Ring(1f - remain.toFloat() / maxOf(total, 1), Amber, size = 84.dp, stroke = 9.dp) {
+                    Text(mmss(remain), color = Txt, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Ico(GIcon.Clock, Modifier.size(20.dp), Amber, 1.2f)
+                        Spacer(Modifier.width(7.dp))
+                        Text("راحة", color = Amber, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text("المجموعة الجاية بعد ${mmss(remain)}", color = Sub, fontSize = 12.sp)
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("راحة", color = Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("المجموعة الجاية بعد ${mmss(remain)}", style = Tiny)
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RestKey("−15", Txt, Bg3, Modifier.weight(1f)) { onAdj(-15) }
+                RestKey("+15", Txt, Bg3, Modifier.weight(1f)) { onAdj(15) }
+                RestKey("إيقاف", Red, Red.copy(alpha = 0.16f), Modifier.weight(1.3f)) { onStop() }
             }
-            Box(
-                Modifier
-                    .size(52.dp)
-                    .clip(ShapeBtn)
-                    .background(Bg2)
-                    .clickable { onAdj(-15) },
-                Alignment.Center
-            ) { Text("−15", color = Txt, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .size(52.dp)
-                    .clip(ShapeBtn)
-                    .background(Bg2)
-                    .clickable { onAdj(15) },
-                Alignment.Center
-            ) { Text("+15", color = Txt, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .height(52.dp)
-                    .width(60.dp)
-                    .clip(ShapeBtn)
-                    .background(Red.copy(alpha = 0.18f))
-                    .clickable { onStop() },
-                Alignment.Center
-            ) { Text("إيقاف", color = Red, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         }
     }
+}
+
+@Composable
+private fun RestKey(label: String, fg: Color, bg: Color, mod: Modifier, onTap: () -> Unit) {
+    Box(
+        mod.height(54.dp).clip(ShapeBtn).background(bg).clickable { onTap() },
+        Alignment.Center
+    ) { Text(label, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
 
 // ------------------------------------------------------------------ summary
@@ -836,7 +893,7 @@ private fun buildSummary(woId: Long, wo: Workout, exList: List<Exercise>): Summa
 
 @Composable
 private fun SummarySheet(s: Summary, onClose: () -> Unit) {
-    Sheet(onClose, "خلصت التمرين 💪") {
+    Sheet(onClose, "خلصت التمرين") {
         Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatBox("المدة", durText(s.durSec), Blue, mod = Modifier.weight(1f))
@@ -845,7 +902,7 @@ private fun SummarySheet(s: Summary, onClose: () -> Unit) {
             }
             if (s.prs.isNotEmpty()) {
                 Spacer(Modifier.height(18.dp))
-                Text("🏆 أرقام جديدة", color = Amber, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                IcoText(GIcon.Trophy, "أرقام جديدة", Amber, 17)
                 Spacer(Modifier.height(8.dp))
                 s.prs.forEach { (name, now, before) ->
                     Row(

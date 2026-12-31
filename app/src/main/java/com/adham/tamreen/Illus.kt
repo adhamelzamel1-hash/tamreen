@@ -13,9 +13,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -25,6 +31,10 @@ import kotlin.math.min
  * A pose is 8 points minimum: head neck hip knee ankle shoulder elbow hand,
  * optionally 5 more: knee2 ankle2 shoulder2 elbow2 hand2 (far side). Missing far-side joints
  * are derived with a small offset so a plain side pose still reads as two limbs.
+ * The kit is a "|" list of kind tokens, each either one number (floor), one point (anchor, rope,
+ * db, vdb, bbar) or a segment (bench, box, seat, back, plat, tread, stack, pad, cable, rail, bar,
+ * pullbar, rod, dhandle, ez). A token whose arity does not match is dropped by toks(), so the
+ * scanner in shots/artscan.py exists to prove none of them are malformed.
  */
 data class Art(val front: Boolean, val a: String, val b: String, val pa: String, val pb: String = pa)
 
@@ -194,16 +204,16 @@ private data class Pose(val src: String, val pa: String? = null, val pb: String?
 private val VART: Map<String, Pose> = mapOf(
     // ---------------- chest press family
     "Dumbbell Press" to Pose("Bench Press", "floor:58|bench:18,53:52,53|db:31,29", "floor:58|bench:18,53:52,53|db:31,18"),
-    "Smith Machine Press" to Pose("Bench Press", "floor:58|bench:18,53:52,53|cable:16,8:16,56|cable:54,8:54,56|bar:20,29:50,29", "floor:58|bench:18,53:52,53|cable:16,8:16,56|cable:54,8:54,56|bar:20,18:50,18"),
-    "Chest Press Machine" to Pose("Bench Press", "floor:58|bench:18,53:52,53|stack:80,14:94,54|rod:26,32:38,28", "floor:58|bench:18,53:52,53|stack:80,14:94,54|rod:26,20:38,16"),
+    "Smith Machine Press" to Pose("Bench Press", "floor:58|bench:18,53:52,53|rail:16,8:16,56|rail:54,8:54,56|bar:20,29:50,29", "floor:58|bench:18,53:52,53|rail:16,8:16,56|rail:54,8:54,56|bar:20,18:50,18"),
+    "Chest Press Machine" to Pose("Bench Press", "floor:58|bench:18,53:52,53|stack:80,14:94,54|dhandle:26,32:38,28", "floor:58|bench:18,53:52,53|stack:80,14:94,54|dhandle:26,20:38,16"),
     "Cable Press" to Pose("Bench Press", "floor:58|bench:18,53:52,53|stack:80,14:94,54|cable:87,50:31,29", "floor:58|bench:18,53:52,53|stack:80,14:94,54|cable:87,50:31,18"),
     "Incline Barbell Press" to Pose("Incline DB Press", "floor:62|bench:14,26:46,56|bbar:25,33", "floor:62|bench:14,26:46,56|bbar:21,24"),
-    "Incline Chest Press Machine" to Pose("Incline DB Press", "floor:62|bench:14,26:46,56|stack:80,14:94,54|rod:22,34:32,28", "floor:62|bench:14,26:46,56|stack:80,14:94,54|rod:18,25:28,19"),
+    "Incline Chest Press Machine" to Pose("Incline DB Press", "floor:62|bench:14,26:46,56|stack:80,14:94,54|dhandle:22,34:32,28", "floor:62|bench:14,26:46,56|stack:80,14:94,54|dhandle:18,25:28,19"),
     "Low-to-High Cable Press" to Pose("Incline DB Press", "floor:62|bench:14,26:46,56|stack:80,50:94,86|cable:87,52:25,33", "floor:62|bench:14,26:46,56|stack:80,50:94,86|cable:87,52:21,24"),
     // ---------------- vertical pull family
     "Pull-ups" to Pose("Lat Pulldown", "pullbar:24,11:76,11", "pullbar:40,38:60,38"),
     "Assisted Pull-up Machine" to Pose("Lat Pulldown", "stack:78,18:94,62|pullbar:24,11:76,11|pad:42,52:58,60", "stack:78,18:94,62|pullbar:40,38:60,38|pad:42,52:58,60"),
-    "Straight-Arm Pulldown" to Pose("Lat Pulldown", "stack:44,2:56,10|cable:50,6:27,11|pullbar:24,11:76,11|back:42,48:58,56", "stack:44,2:56,10|cable:50,6:41,34|cable:50,6:59,34|pullbar:38,34:62,34|back:42,48:58,56"),
+    "Straight-Arm Pulldown" to Pose("Lat Pulldown", "stack:44,2:56,10|cable:50,6:27,11|cable:50,6:73,11|pullbar:24,11:76,11|back:42,48:58,56", "stack:44,2:56,10|cable:50,6:41,34|cable:50,6:59,34|pullbar:38,34:62,34|back:42,48:58,56"),
     // ---------------- row family
     "Chest-Supported Row Machine" to Pose("Chest-Supported Row", "floor:62|bench:18,36:48,54|stack:80,12:94,50|rod:28,40:38,34", "floor:62|bench:18,36:48,54|stack:80,12:94,50|rod:22,34:32,28"),
     "Chest-Supported Machine Row" to Pose("Chest-Supported Row", "floor:62|bench:18,36:48,54|stack:80,12:94,50|rod:28,40:38,34", "floor:62|bench:18,36:48,54|stack:80,12:94,50|rod:22,34:32,28"),
@@ -213,28 +223,28 @@ private val VART: Map<String, Pose> = mapOf(
     "Cable Seated Row" to Pose("Seated Cable Row"),
     // ---------------- overhead press family
     "DB Shoulder Press" to Pose("Overhead Press", "floor:86|db:47,27", "floor:86|db:50,7"),
-    "Shoulder Press Machine" to Pose("Overhead Press", "floor:86|stack:78,12:92,50|rod:42,28:52,24", "floor:86|stack:78,12:92,50|rod:46,10:56,6"),
-    "Smith OHP" to Pose("Overhead Press", "floor:86|cable:34,4:34,84|cable:62,4:62,84|bar:38,27:56,27", "floor:86|cable:34,4:34,84|cable:62,4:62,84|bar:41,7:59,7"),
+    "Shoulder Press Machine" to Pose("Overhead Press", "floor:86|stack:78,12:92,50|dhandle:42,28:52,24", "floor:86|stack:78,12:92,50|dhandle:46,10:56,6"),
+    "Smith OHP" to Pose("Overhead Press", "floor:86|rail:34,4:34,84|rail:62,4:62,84|bar:38,27:56,27", "floor:86|rail:34,4:34,84|rail:62,4:62,84|bar:41,7:59,7"),
     // ---------------- lateral raise family
     "Cable Lateral Raise" to Pose("Lateral Raise", "stack:78,44:94,86|cable:86,46:35,50", "stack:78,44:94,86|cable:86,46:21,29"),
     "Lateral Raise Machine" to Pose("Lateral Raise", "seat:40,52:60,58|stack:80,12:94,50|pad:34,42:40,50", "seat:40,52:60,58|stack:80,12:94,50|pad:22,30:34,38"),
     // ---------------- curl family
     "Cable Curl" to Pose("DB Curl", "stack:62,12:78,50|cable:70,52:45,50|rod:41,50:49,50", "stack:62,12:78,50|cable:70,52:37,32|rod:33,32:41,32"),
     "Preacher Curl Machine" to Pose("DB Curl", "floor:86|bench:20,62:46,42|db:45,50", "floor:86|bench:20,62:46,42|db:37,32"),
-    "EZ-Bar Curl" to Pose("DB Curl", "bbar:45,50", "bbar:37,32"),
+    "EZ-Bar Curl" to Pose("DB Curl", "ez:36,52:54,48", "ez:28,34:46,30"),
     "Rope Hammer Curl" to Pose("Hammer Curl", "stack:62,12:78,50|cable:70,52:45,50|rope:45,50", "stack:62,12:78,50|cable:70,52:39,30|rope:39,30"),
     "Barbell Curl" to Pose("DB Curl", "bar:36,50:54,50", "bar:28,32:46,32"),
     "Machine Hammer Curl" to Pose("Hammer Curl", "floor:86|bench:20,62:46,42|stack:74,12:88,50|rod:41,48:49,52", "floor:86|bench:20,62:46,42|stack:74,12:88,50|rod:35,28:43,32"),
     // ---------------- triceps family
     "Overhead Cable Extension" to Pose("Triceps Pushdown", "stack:66,44:80,84|cable:73,46:47,31|rope:47,31", "stack:66,44:80,84|cable:73,46:50,56|rope:50,56"),
     "Dip Machine" to Pose("Triceps Pushdown", "floor:86|seat:34,54:56,60|stack:70,10:84,46|rod:41,32:51,32", "floor:86|seat:34,54:56,60|stack:70,10:84,46|rod:44,56:54,56"),
-    "Skull Crushers" to Pose("Bench Press", "floor:58|bench:18,53:52,53|bbar:31,26", "floor:58|bench:18,53:52,53|bbar:31,16"),
+    "Skull Crushers" to Pose("Bench Press", "floor:58|bench:18,53:52,53|ez:23,32:41,26", "floor:58|bench:18,53:52,53|ez:23,21:41,15"),
     "Cable Overhead Extension" to Pose("Overhead Triceps Extension", "stack:76,50:92,86|cable:84,52:38,22", "stack:76,50:92,86|cable:84,52:52,7"),
-    "EZ-Bar Overhead Extension" to Pose("Overhead Triceps Extension", "floor:86|bbar:38,22", "floor:86|bbar:52,7"),
+    "EZ-Bar Overhead Extension" to Pose("Overhead Triceps Extension", "floor:86|ez:30,26:48,18", "floor:86|ez:44,11:62,4"),
     "Machine Triceps Extension" to Pose("Overhead Triceps Extension", "floor:86|stack:76,12:90,50|rod:34,20:44,24", "floor:86|stack:76,12:90,50|rod:48,6:58,10"),
     // ---------------- squat family
     "Hack Squat" to Pose("Squat/Leg Press", "back:32,18:44,50|plat:40,80:62,88|stack:78,8:92,44", "back:34,26:46,58|plat:44,82:66,90|stack:78,8:92,44"),
-    "Smith Squat" to Pose("Squat/Leg Press", "floor:86|cable:32,4:32,84|cable:64,4:64,84|bar:34,26:50,26", "floor:86|cable:32,4:32,84|cable:64,4:64,84|bar:29,31:45,31"),
+    "Smith Squat" to Pose("Squat/Leg Press", "floor:86|rail:32,4:32,84|rail:64,4:64,84|bar:34,26:50,26", "floor:86|rail:32,4:32,84|rail:64,4:64,84|bar:29,31:45,31"),
     "Goblet Squat" to Pose("Squat/Leg Press", "floor:86|db:35,38", "floor:86|db:33,42"),
     "Leg Press" to Pose("Leg Press"),
     // ---------------- hinge family
@@ -256,7 +266,7 @@ private val VART: Map<String, Pose> = mapOf(
     "Cable Kickback" to Pose("Hip Thrust", "floor:60|box:20,48:34,60|stack:78,8:92,44|cable:85,46:56,52", "floor:60|box:20,48:34,60|stack:78,8:92,44|cable:85,46:60,48"),
     "Reverse Lunge" to Pose("Bulgarian Split Squat", "floor:84|db:40,48|db:45,49", "floor:84|db:38,53|db:43,55"),
     "Step-Up" to Pose("Bulgarian Split Squat", "floor:84|box:20,58:38,80", "floor:84|box:20,58:38,80"),
-    "Smith Split Squat" to Pose("Bulgarian Split Squat", "floor:84|cable:30,4:30,82|cable:64,4:64,82|bar:36,26:54,26", "floor:84|cable:30,4:30,82|cable:64,4:64,82|bar:38,33:56,33"),
+    "Smith Split Squat" to Pose("Bulgarian Split Squat", "floor:84|rail:30,4:30,82|rail:64,4:64,82|bar:36,26:54,26", "floor:84|rail:30,4:30,82|rail:64,4:64,82|bar:38,33:56,33"),
     "Single-Leg Press" to Pose("Leg Press"),
     // ---------------- rear delt / fly family
     "Pec Deck" to Pose("Cable Fly", "seat:40,50:60,58|stack:42,6:58,16|pad:30,28:38,36", "seat:40,50:60,58|stack:42,6:58,16|pad:44,30:52,36"),
@@ -284,7 +294,7 @@ fun artFor(name: String): Art {
 
 fun hasArt(name: String): Boolean = ART.containsKey(name) || VART.containsKey(name)
 
-private val BEHIND = setOf("floor", "bench", "box", "seat", "back", "stack", "pad", "tread", "plat")
+private val BEHIND = setOf("floor", "bench", "box", "seat", "back", "stack", "pad", "tread", "plat", "rail", "anchor")
 
 @Composable
 fun ExerciseArt(name: String, frame: Int, mod: Modifier, accent: Color = Blue) {
@@ -410,6 +420,44 @@ private fun DrawScope.drawExercise(front: Boolean, pts: String, props: String, a
     drawExercise(front, joints(pts), toks(props), accent)
 
 /** figure + kit into a canvas; coordinates are percentages of the canvas box */
+// ------------------------------------------------------------- art palette
+/**
+ * The figure and the kit keep their own colours so a guide reads the same on the card, in the
+ * library tile and full screen; only the shirt and the plates follow the accent the caller passes.
+ */
+private val Skin = Color(0xFFE3B58F)
+private val SkinFar = Color(0xFFB98F6C)
+private val Shorts = Color(0xFF253449)
+private val ShortsFar = Color(0xFF1D2939)
+private val ShoeC = Color(0xFFE9EEF5)
+private val Hair = Color(0xFF2B2119)
+private val Steel = Color(0xFF9EB2CB)
+private val SteelDim = Color(0xFF63768F)
+private val Frame = Color(0xFF31405A)
+private val FrameHi = Color(0xFF465B7C)
+private val FrameLo = Color(0xFF232F42)
+private val Upholstery = Color(0xFF2C3A50)
+private val UpholsteryHi = Color(0xFF3E5170)
+private val Slab = Color(0xFF4A5C79)
+private val CableC = Color(0xFFC3D0E0)
+private val RopeC = Color(0xFFB08D57)
+private val Rubber = Color(0xFF1A2331)
+private val Shadow = Color(0x40000000)
+private val Hole = Color(0x66000000)
+
+private const val RAD = 57.29578f
+
+/** where the ground is, so seats, benches and cable frames can stand on it */
+private fun floorOf(props: List<Tok>, h: Float): Float {
+    val f = props.firstOrNull { it.kind == "floor" && it.n.isNotEmpty() } ?: return h * 0.9f
+    return f.n[0] / 100f * h
+}
+
+private fun DrawScope.ovalAt(c: Color, ctr: Offset, deg: Float, along: Float, perp: Float) {
+    rotate(deg, ctr) { drawOval(c, Offset(-along, -perp), Size(along * 2f, perp * 2f)) }
+}
+
+/** figure + kit into a canvas; coordinates are percentages of the canvas box */
 private fun DrawScope.drawExercise(front: Boolean, pts: List<FloatArray>, props: List<Tok>, accent: Color) {
     val w = size.width
     val h = size.height
@@ -426,49 +474,132 @@ private fun DrawScope.drawExercise(front: Boolean, pts: List<FloatArray>, props:
         hn + Offset(s * 0.03f, s * 0.018f)
     )
     val kn2 = far[0]; val an2 = far[1]; val sn2 = far[2]; val el2 = far[3]; val hn2 = far[4]
-    val limb = Txt
-    val limbFar = Txt.copy(alpha = 0.35f)
-    val thick = s * if (front) 0.055f else 0.062f
-    val thin = s * if (front) 0.042f else 0.048f
+    val fy = floorOf(props, h)
+    val skinN = Skin
+    val skinF = SkinFar.copy(alpha = 0.92f)
+    val shirt = accent
+    val shirtF = accent.copy(alpha = 0.5f)
+    val trunkW = s * if (front) 0.112f else 0.104f
+    val thighW = s * 0.082f
+    val calfW = s * 0.058f
+    val armW = s * 0.058f
+    val foreW = s * 0.046f
 
-    drawProps(props, behind = true, accent)
-    // far side limbs first
-    seg(hp, kn2, an2, thin * 0.9f, limbFar)
-    seg(sn2, el2, hn2, thin * 0.85f, limbFar)
-    // torso
-    seg(nx, hp, s * 0.105f, limb)
-    if (front) seg(sn2, sn, s * 0.05f, limb) else seg(nx, sn, thin * 0.7f, limb)
-    seg(sn, hp, thin * 0.6f, limb.copy(alpha = 0.6f))
-    // head
-    drawCircle(limb, radius = s * 0.052f, center = hd + Offset(0f, -s * 0.035f))
-    seg(nx, hd - Offset(0f, s * 0.01f), thin * 0.5f, limb)
-    // near side
-    seg(hp, kn, an, thick, limb)
-    seg(sn, el, hn, thin, limb)
-    foot(an, front, limb)
-    foot(an2, front, limbFar)
-    drawProps(props, behind = false, accent)
+    groundShadow((0 until pts.size).map { at(it) }, fy, s)
+    drawProps(props, behind = true, accent, fy)
+    // far side, then the near leg, so the shirt hem can sit over both hips
+    leg(hp, kn2, an2, thighW * 0.86f, calfW * 0.86f, ShortsFar, skinF, s)
+    arm(sn2, el2, hn2, armW * 0.86f, foreW * 0.86f, shirtF, skinF)
+    leg(hp, kn, an, thighW, calfW, Shorts, skinN, s)
+    trunk(nx, sn, sn2, hp, front, trunkW, shirt, s)
+    headOf(hd, nx, s, skinN)
+    arm(sn, el, hn, armW, foreW, shirt, skinN)
+    hand(hn2, foreW * 0.86f, skinF)
+    hand(hn, foreW, skinN)
+    shoe(an2, front, s, ShoeC.copy(alpha = 0.55f))
+    shoe(an, front, s, ShoeC)
+    drawProps(props, behind = false, accent, fy)
 }
 
-private fun DrawScope.seg(a: Offset, b: Offset, w: Float, c: Color) =
-    drawLine(c, a, b, w, StrokeCap.Round)
-
-/** three-point limb chain: joint to joint to joint */
-private fun DrawScope.seg(a: Offset, b: Offset, e: Offset, w: Float, c: Color) {
-    seg(a, b, w, c)
-    seg(b, e, w, c)
+/** thigh + shin as filled capsules, a rounded knee, and a shorts panel over the top of the leg */
+private fun DrawScope.leg(
+    hip: Offset, knee: Offset, ank: Offset,
+    wUp: Float, wLow: Float, shortC: Color, skin: Color, s: Float
+) {
+    drawLine(skin, hip, knee, wUp, StrokeCap.Round)
+    drawLine(skin, knee, ank, wLow, StrokeCap.Round)
+    drawCircle(skin, wUp * 0.46f, knee)
+    val hem = hip + (knee - hip) * 0.42f
+    drawLine(shortC, hip, hem, wUp * 1.16f, StrokeCap.Round)
+    drawCircle(shortC, wUp * 0.58f, hem)
 }
 
-private fun DrawScope.foot(a: Offset, front: Boolean, c: Color) {
-    val l = size.minDimension * 0.055f
-    if (front) {
-        drawCircle(c, radius = l * 0.42f, center = a + Offset(0f, l * 0.28f))
-    } else {
-        drawLine(c, a, a + Offset(l, l * 0.12f), size.minDimension * 0.035f, StrokeCap.Round)
+/** upper arm + forearm with a short sleeve over the deltoid */
+private fun DrawScope.arm(sh: Offset, elb: Offset, hn: Offset, wUp: Float, wLow: Float, shirt: Color, skin: Color) {
+    drawLine(skin, sh, elb, wUp, StrokeCap.Round)
+    drawLine(skin, elb, hn, wLow, StrokeCap.Round)
+    drawCircle(skin, wUp * 0.44f, elb)
+    val cuff = sh + (elb - sh) * 0.44f
+    drawLine(shirt, sh, cuff, wUp * 1.18f, StrokeCap.Round)
+    drawCircle(shirt, wUp * 0.59f, cuff)
+}
+
+/**
+ * torso as a filled quad from the shoulder girdle to the hips, edges softened with round caps,
+ * plus a shoulder bar so the deltoids read as mass instead of a stick junction
+ */
+private fun DrawScope.trunk(
+    nx: Offset, sn: Offset, sn2: Offset, hp: Offset,
+    front: Boolean, w: Float, shirt: Color, s: Float
+) {
+    val sh = if (front) Offset((sn.x + sn2.x) / 2f, (sn.y + sn2.y) / 2f)
+    else Offset((nx.x + sn.x) / 2f, (nx.y + sn.y) / 2f)
+    val d = hp - sh
+    val len = hypot(d.x, d.y)
+    if (len < 1f) { drawCircle(shirt, w * 0.5f, sh); return }
+    val u = Offset(d.x / len, d.y / len)
+    val pv = Offset(-u.y, u.x)
+    val span = hypot(sn.x - sn2.x, sn.y - sn2.y)
+    val shHalf = if (front) max(span / 2f + w * 0.10f, w * 0.44f) else w * 0.54f
+    val hipHalf = shHalf * (if (front) 0.72f else 0.64f)
+    val p1 = sh + pv * shHalf
+    val p2 = hp + pv * hipHalf
+    val p3 = hp - pv * hipHalf
+    val p4 = sh - pv * shHalf
+    drawPath(
+        Path().apply {
+            moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
+        }, shirt
+    )
+    val soft = w * 0.24f
+    drawLine(shirt, p1, p2, soft, StrokeCap.Round)
+    drawLine(shirt, p4, p3, soft, StrokeCap.Round)
+    drawLine(shirt, p1, p4, soft, StrokeCap.Round)
+    if (front) drawLine(shirt, sn, sn2, w * 0.40f, StrokeCap.Round)
+    else drawLine(shirt, nx, sn, w * 0.44f, StrokeCap.Round)
+    val hemP = sh + (hp - sh) * 0.88f
+    drawLine(
+        shirt.copy(alpha = 0.72f), hemP + pv * hipHalf, hemP - pv * hipHalf,
+        max(s * 0.014f, w * 0.13f), StrokeCap.Round
+    )
+}
+
+/** skull on a neck with a hair cap, so the head reads as a head at card size */
+private fun DrawScope.headOf(hd: Offset, nx: Offset, s: Float, skin: Color) {
+    val r = s * 0.063f
+    val c = hd + Offset(0f, -r * 0.40f)
+    drawLine(skin, nx, Offset(c.x, c.y + r * 0.55f), s * 0.036f, StrokeCap.Round)
+    drawCircle(skin, r, c)
+    drawArc(
+        Hair, 168f, 204f, false,
+        topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2f, r * 2f),
+        style = Stroke(width = r * 0.52f)
+    )
+}
+
+private fun DrawScope.hand(a: Offset, w: Float, c: Color) = drawCircle(c, w * 0.60f, a)
+
+private fun DrawScope.shoe(a: Offset, front: Boolean, s: Float, c: Color) {
+    val l = s * 0.058f
+    if (front) drawLine(c, a, a + Offset(0f, l * 0.60f), s * 0.046f, StrokeCap.Round)
+    else drawLine(c, a - Offset(l * 0.16f, 0f), a + Offset(l, l * 0.14f), s * 0.044f, StrokeCap.Round)
+}
+
+/** soft contact shadow under the whole figure, anchored to the floor line */
+private fun DrawScope.groundShadow(pts: List<Offset>, fy: Float, s: Float) {
+    if (pts.isEmpty()) return
+    var lo = pts[0].x
+    var hi = pts[0].x
+    for (p in pts) {
+        if (p.x < lo) lo = p.x
+        if (p.x > hi) hi = p.x
     }
+    val cx = (lo + hi) / 2f
+    val half = max((hi - lo) / 2f + s * 0.04f, s * 0.16f)
+    drawOval(Shadow, Offset(cx - half, fy - s * 0.032f), Size(half * 2f, s * 0.062f))
 }
 
-private fun DrawScope.drawProps(props: List<Tok>, behind: Boolean, accent: Color) {
+private fun DrawScope.drawProps(props: List<Tok>, behind: Boolean, accent: Color, fy: Float) {
     if (props.isEmpty()) return
     val w = size.width
     val h = size.height
@@ -477,98 +608,346 @@ private fun DrawScope.drawProps(props: List<Tok>, behind: Boolean, accent: Color
         val kind = t.kind
         if ((kind in BEHIND) != behind) continue
         fun pt(i: Int) = Offset(t.n[2 * i] / 100f * w, t.n[2 * i + 1] / 100f * h)
-        val steel = Color(0xFF8FA3BD)
         val plate = accent
         when (kind) {
             "floor" -> {
-                val y = if (t.n.isNotEmpty()) t.n[0] / 100f * h else h * 0.87f
-                drawLine(Line, Offset(0f, y), Offset(w, y), 2f)
+                val y = fy
+                drawLine(Color(0xFF384963), Offset(0f, y), Offset(w, y), 2f)
             }
-            "bench" -> {
-                val a = pt(0); val b = pt(1)
-                drawLine(Color(0xFF3A4557), a, b, s * 0.05f, StrokeCap.Round)
-                val drop = s * 0.16f
-                drawLine(Bg3, a + Offset(s * 0.02f, drop * 0.4f), a + Offset(s * 0.02f, drop), s * 0.025f)
-                drawLine(Bg3, b - Offset(s * 0.02f, 0f), b - Offset(s * 0.02f, -drop * 0.6f) + Offset(0f, drop), s * 0.025f)
-            }
-            "box" -> drawRect(Color(0xFF3A4557), Offset(min(pt(0).x, pt(1).x), min(pt(0).y, pt(1).y)),
-                size = Size(abs(pt(1).x - pt(0).x), abs(pt(1).y - pt(0).y)))
-            "seat" -> drawLine(Color(0xFF37414F), pt(0), pt(1), s * 0.045f, StrokeCap.Round)
-            "back" -> drawLine(Color(0xFF37414F), pt(0), pt(1), s * 0.05f, StrokeCap.Round)
-            "plat" -> drawLine(steel, pt(0), pt(1), s * 0.035f, StrokeCap.Round)
-            "tread" -> {
-                val a = pt(0); val b = pt(1)
-                drawLine(Color(0xFF37414F), a, b, s * 0.03f, StrokeCap.Round)
-                drawLine(Color(0xFF4B5768), b, b + Offset(-s * 0.02f, -s * 0.2f), s * 0.025f, StrokeCap.Round)
-            }
-            "stack" -> {
-                val a = pt(0); val b = pt(1)
-                drawRect(Bg3, Offset(min(a.x, b.x), min(a.y, b.y)),
-                    Size(abs(b.x - a.x), abs(b.y - a.y)))
-                var y = min(a.y, b.y) + s * 0.02f
-                while (y < max(a.y, b.y) - s * 0.01f) {
-                    drawLine(Line, Offset(min(a.x, b.x) + 2f, y), Offset(max(a.x, b.x) - 2f, y), 1.5f)
-                    y += s * 0.045f
-                }
-            }
-            "pad" -> drawLine(Color(0xFF45566E), pt(0), pt(1), s * 0.05f, StrokeCap.Round)
-            "cable" -> drawLine(steel.copy(alpha = 0.85f), pt(0), pt(1), 2.2f)
-            "anchor" -> drawCircle(steel, s * 0.028f, pt(0))
-            "bar", "pullbar", "rod" -> {
-                val a = pt(0); val b = pt(1)
-                drawLine(steel, a, b, s * (if (kind == "rod") 0.022f else 0.028f), StrokeCap.Round)
-                if (kind != "rod") {
-                    plateAt(a, b, s * 0.10f, plate)
-                    plateAt(b, a, s * 0.10f, plate)
-                }
-            }
-            "rope" -> {
-                val a = pt(0)
-                val p = Path().apply {
-                    moveTo(a.x - s * 0.05f, a.y - s * 0.06f)
-                    quadraticBezierTo(a.x, a.y + s * 0.05f, a.x + s * 0.05f, a.y - s * 0.06f)
-                }
-                drawPath(p, steel, style = Stroke(width = s * 0.025f, cap = StrokeCap.Round))
-            }
-            "db" -> {
-                val a = pt(0)
-                drawLine(steel, a - Offset(s * 0.05f, 0f), a + Offset(s * 0.05f, 0f), s * 0.022f)
-                disc(a - Offset(s * 0.055f, 0f), s * 0.045f, plate)
-                disc(a + Offset(s * 0.055f, 0f), s * 0.045f, plate)
-            }
-            "vdb" -> {
-                val a = pt(0)
-                drawLine(steel, a - Offset(0f, s * 0.05f), a + Offset(0f, s * 0.05f), s * 0.022f)
-                disc(a - Offset(0f, s * 0.055f), s * 0.042f, plate)
-                disc(a + Offset(0f, s * 0.055f), s * 0.042f, plate)
-            }
-            "bbar" -> {
-                // barbell seen end-on: outer plate + hub
-                disc(pt(0), s * 0.095f, plate)
-                disc(pt(0), s * 0.03f, steel)
-            }
+
+            "bench" -> benchPad(pt(0), pt(1), s, fy)
+            "box" -> platform(pt(0), pt(1), s)
+            "seat" -> seatPad(pt(0), pt(1), s, fy)
+            "back" -> backPad(pt(0), pt(1), s, fy)
+            "plat" -> footPlate(pt(0), pt(1), s)
+            "tread" -> treadmill(pt(0), pt(1), s)
+            "stack" -> weightStack(pt(0), pt(1), s, plate)
+            "pad" -> rollerPad(pt(0), pt(1), s)
+            "cable" -> cableRun(pt(0), pt(1), s)
+            "anchor" -> cablePost(pt(0), s, fy)
+            "rail" -> guideRail(pt(0), pt(1), s)
+            "bar" -> barbell(pt(0), pt(1), s, plate)
+            "pullbar" -> latBar(pt(0), pt(1), s)
+            "rod" -> handleBar(pt(0), pt(1), s)
+            "dhandle" -> dHandle(pt(0), pt(1), s)
+            "ez" -> ezBar(pt(0), pt(1), s, plate)
+            "rope" -> ropeHandle(pt(0), s)
+            "db" -> dumbbell(pt(0), s, plate)
+            "vdb" -> roundDumbbell(pt(0), s, plate)
+            "bbar" -> barbellEnd(pt(0), s, plate)
         }
     }
 }
 
-private fun DrawScope.plateAt(at: Offset, toward: Offset, r: Float, c: Color) {
-    val dir = at - toward
-    val len = if (dir == Offset.Zero) 1f else (dir.x * dir.x + dir.y * dir.y)
-    if (len < 1f) return
-    val n = Offset(-dir.y, dir.x)
-    val nl = kotlin.math.sqrt(n.x * n.x + n.y * n.y)
-    val ux = n.x / nl
-    val uy = n.y / nl
-    for (i in 0..1) {
-        val d = r * (0.55f + i * 0.45f)
-        drawLine(c, Offset(at.x + ux * d * 0.2f, at.y + uy * d * 0.2f), Offset(at.x + ux * d, at.y + uy * d), size.minDimension * 0.045f, StrokeCap.Round)
-        drawLine(c, Offset(at.x - ux * d * 0.2f, at.y - uy * d * 0.2f), Offset(at.x - ux * d, at.y - uy * d), size.minDimension * 0.045f, StrokeCap.Round)
+/** flat or inclined bench: upholstery with a highlight, legs to the floor, a base bar under it */
+private fun DrawScope.benchPad(a: Offset, b: Offset, s: Float, fy: Float) {
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len < 2f) return
+    val u = Offset(d.x / len, d.y / len)
+    var pv = Offset(-u.y, u.x)
+    if (pv.y > 0f) pv = Offset(-pv.x, -pv.y)
+    val pw = s * 0.054f
+    val l1 = a + u * (len * 0.18f)
+    val l2 = a + u * (len * 0.82f)
+    drawLine(SteelDim, l1, Offset(l1.x, fy), s * 0.024f)
+    drawLine(SteelDim, l2, Offset(l2.x, fy), s * 0.024f)
+    drawLine(Frame, Offset(l1.x - s * 0.04f, fy), Offset(l2.x + s * 0.04f, fy), s * 0.022f, StrokeCap.Round)
+    drawLine(Upholstery, a, b, pw, StrokeCap.Round)
+    drawLine(UpholsteryHi, a + pv * pw * 0.30f, b + pv * pw * 0.30f, pw * 0.30f, StrokeCap.Round)
+    val hi = if (a.y <= b.y) a else b
+    if (abs(u.y) > 0.16f) drawLine(Steel, hi, hi + Offset(0f, -s * 0.055f), s * 0.02f, StrokeCap.Round)
+}
+
+/** step / platform box drawn with a top and a side face so it has volume */
+private fun DrawScope.platform(a: Offset, b: Offset, s: Float) {
+    val l = min(a.x, b.x); val r = max(a.x, b.x)
+    val t = min(a.y, b.y); val bt = max(a.y, b.y)
+    val d = min(s * 0.055f, (r - l) * 0.4f)
+    drawRect(Frame, Offset(l, t), Size(r - l, bt - t))
+    drawPath(
+        Path().apply {
+            moveTo(l, t); lineTo(r, t); lineTo(r + d, t - d); lineTo(l + d, t - d); close()
+        }, FrameHi
+    )
+    drawPath(
+        Path().apply {
+            moveTo(r, t); lineTo(r, bt); lineTo(r + d, bt - d); lineTo(r + d, t - d); close()
+        }, FrameLo
+    )
+    drawLine(SteelDim, Offset(l, t), Offset(r, t), max(1.5f, s * 0.010f))
+}
+
+private fun DrawScope.seatPad(a: Offset, b: Offset, s: Float, fy: Float) {
+    val mid = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+    drawLine(SteelDim, mid, Offset(mid.x, max(fy, mid.y)), s * 0.028f)
+    drawLine(Upholstery, a, b, s * 0.050f, StrokeCap.Round)
+    drawLine(UpholsteryHi, a, b, s * 0.022f, StrokeCap.Round)
+}
+
+/** back pad riding on two rails — an angled sled for leg press and hack squat */
+private fun DrawScope.backPad(a: Offset, b: Offset, s: Float, fy: Float) {
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len < 2f) return
+    val u = Offset(d.x / len, d.y / len)
+    val pv = Offset(-u.y, u.x)
+    val gap = s * 0.050f
+    val lo = if (a.y >= b.y) a else b
+    val footY = max(fy, lo.y)
+    for (sgn in floatArrayOf(-1f, 1f)) {
+        val o = pv * (gap * sgn)
+        drawLine(SteelDim, a + o, b + o, s * 0.018f, StrokeCap.Round)
+        drawLine(SteelDim, b + o, Offset(b.x + o.x, footY), s * 0.016f)
+    }
+    drawLine(Upholstery, a, b, s * 0.048f, StrokeCap.Round)
+    drawLine(UpholsteryHi, a, b, s * 0.020f, StrokeCap.Round)
+}
+
+/** the plate you push with your feet, on a carriage that slides in a sled */
+private fun DrawScope.footPlate(a: Offset, b: Offset, s: Float) {
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len < 2f) return
+    val u = Offset(d.x / len, d.y / len)
+    var pv = Offset(-u.y, u.x)
+    if (pv.x < 0f) pv = Offset(-pv.x, -pv.y)
+    val back = pv * (s * 0.075f)
+    drawLine(SteelDim, a + back, b + back, s * 0.052f, StrokeCap.Round)
+    drawLine(SteelDim, a + back * 0.35f, a + back, s * 0.020f)
+    drawLine(SteelDim, b + back * 0.35f, b + back, s * 0.020f)
+    drawLine(Steel, a, b, s * 0.034f, StrokeCap.Round)
+    for (f in floatArrayOf(0.30f, 0.50f, 0.70f)) {
+        val p = a + u * (len * f)
+        drawLine(FrameHi, p - pv * (s * 0.012f), p + pv * (s * 0.012f), s * 0.012f)
     }
 }
 
+private fun DrawScope.treadmill(a: Offset, b: Offset, s: Float) {
+    drawLine(Frame, a, b, s * 0.052f, StrokeCap.Round)
+    drawLine(SteelDim, a, b, s * 0.016f, StrokeCap.Round)
+    drawCircle(SteelDim, s * 0.026f, a)
+    drawCircle(SteelDim, s * 0.026f, b)
+    drawLine(SteelDim, Offset(b.x - s * 0.01f, b.y - s * 0.02f), Offset(b.x - s * 0.01f, b.y - s * 0.22f), s * 0.022f)
+    drawLine(FrameHi, Offset(b.x - s * 0.10f, b.y - s * 0.24f), Offset(b.x + s * 0.03f, b.y - s * 0.20f), s * 0.048f, StrokeCap.Round)
+}
+
+/** selectorised weight tower: housing, guide rods, stacked plates, pin and a top pulley */
+private fun DrawScope.weightStack(a: Offset, b: Offset, s: Float, plate: Color) {
+    val l = min(a.x, b.x); val r = max(a.x, b.x)
+    val t = min(a.y, b.y); val bt = max(a.y, b.y)
+    val wd = r - l
+    val ht = bt - t
+    if (wd < 2f || ht < 4f) return
+    drawRect(Frame, Offset(l, t), Size(wd, ht))
+    drawLine(SteelDim, Offset(l + wd * 0.14f, t), Offset(l + wd * 0.14f, bt), s * 0.012f)
+    drawLine(SteelDim, Offset(r - wd * 0.14f, t), Offset(r - wd * 0.14f, bt), s * 0.012f)
+    val ph = s * 0.026f
+    var y = t + s * 0.024f
+    var k = 0
+    while (y + ph < bt - s * 0.008f) {
+        drawRect(if (k == 1) plate else Slab, Offset(l + wd * 0.07f, y), Size(wd * 0.86f, ph))
+        y += ph * 1.6f
+        k++
+    }
+    drawLine(FrameHi, Offset(l - s * 0.012f, t), Offset(r + s * 0.012f, t), s * 0.024f)
+    drawCircle(Steel, s * 0.026f, Offset((l + r) / 2f, t - s * 0.030f))
+}
+
+/** padded roller or thigh block on a steel arm */
+private fun DrawScope.rollerPad(a: Offset, b: Offset, s: Float) {
+    drawLine(SteelDim, a, b, s * 0.022f, StrokeCap.Round)
+    drawLine(Upholstery, a, b, s * 0.058f, StrokeCap.Round)
+    drawLine(UpholsteryHi, a, b, s * 0.024f, StrokeCap.Round)
+    drawCircle(Steel, s * 0.024f, a)
+    drawCircle(Steel, s * 0.024f, b)
+}
+
+/** cable run with a pulley wheel at its upper anchor */
+private fun DrawScope.cableRun(a: Offset, b: Offset, s: Float) {
+    drawLine(CableC, a, b, max(2f, s * 0.013f))
+    val top = if (a.y <= b.y) a else b
+    drawCircle(Bg3, s * 0.030f, top)
+    drawCircle(Steel, s * 0.030f, top, style = Stroke(width = s * 0.013f))
+}
+
+/** upright of a cable / cross-over station: post, top pulley, base foot */
+private fun DrawScope.cablePost(a: Offset, s: Float, fy: Float) {
+    val baseY = max(fy, a.y + s * 0.12f)
+    drawLine(Frame, Offset(a.x, a.y), Offset(a.x, baseY), s * 0.030f)
+    drawLine(FrameHi, Offset(a.x, a.y - s * 0.05f), Offset(a.x, a.y), s * 0.024f)
+    drawCircle(Bg3, s * 0.032f, a)
+    drawCircle(Steel, s * 0.032f, a, style = Stroke(width = s * 0.014f))
+    drawLine(SteelDim, Offset(a.x - s * 0.05f, baseY), Offset(a.x + s * 0.05f, baseY), s * 0.022f, StrokeCap.Round)
+}
+
+/** Smith machine rail: a channel with the hook notches the bar rests in */
+private fun DrawScope.guideRail(a: Offset, b: Offset, s: Float) {
+    drawLine(Frame, a, b, s * 0.044f, StrokeCap.Round)
+    drawLine(SteelDim, a, b, s * 0.016f, StrokeCap.Round)
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len < s * 0.2f) return
+    val u = Offset(d.x / len, d.y / len)
+    val pv = Offset(-u.y, u.x) * (s * 0.030f)
+    var f = 0.18f
+    while (f < 0.95f) {
+        val p = a + u * (len * f)
+        drawLine(Steel, p - pv, p + pv, s * 0.014f, StrokeCap.Round)
+        f += 0.21f
+    }
+}
+
+/** barbell along its length: shaft plus a plate pair and a collar at each end */
+private fun DrawScope.barbell(a: Offset, b: Offset, s: Float, plate: Color) {
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len < 3f) return
+    val u = Offset(d.x / len, d.y / len)
+    val deg = (atan2(u.y.toDouble(), u.x.toDouble()) * RAD).toFloat()
+    drawLine(Steel, a - u * (len * 0.02f), b + u * (len * 0.02f), s * 0.026f, StrokeCap.Round)
+    barEnd(a, Offset(-u.x, -u.y), deg, s, plate)
+    barEnd(b, u, deg, s, plate)
+}
+
+/** one end of a loaded bar: collar, smaller inner plate, bigger outer plate, hub */
+private fun DrawScope.barEnd(end: Offset, out: Offset, deg: Float, s: Float, plate: Color) {
+    ovalAt(SteelDim, end + out * (s * 0.034f), deg, s * 0.016f, s * 0.050f)
+    ovalAt(plate.copy(alpha = 0.8f), end + out * (s * 0.062f), deg, s * 0.020f, s * 0.076f)
+    ovalAt(plate, end + out * (s * 0.100f), deg, s * 0.024f, s * 0.110f)
+    ovalAt(Hole, end + out * (s * 0.100f), deg, s * 0.026f, s * 0.020f)
+}
+
+/** wide lat-pulldown / pull-up bar: shallow arc, swept ends, grip caps */
+private fun DrawScope.latBar(a: Offset, b: Offset, s: Float) {
+    val mid = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+    val pa = a + Offset(0f, s * 0.022f)
+    val pb = b + Offset(0f, s * 0.022f)
+    drawPath(
+        Path().apply { moveTo(pa.x, pa.y); quadraticBezierTo(mid.x, mid.y - s * 0.055f, pb.x, pb.y) },
+        Steel, style = Stroke(width = s * 0.026f, cap = StrokeCap.Round)
+    )
+    drawCircle(Rubber, s * 0.026f, pa)
+    drawCircle(Rubber, s * 0.026f, pb)
+}
+
+/** straight cable handle / machine lever */
+private fun DrawScope.handleBar(a: Offset, b: Offset, s: Float) {
+    drawLine(Steel, a, b, s * 0.024f, StrokeCap.Round)
+    drawCircle(Rubber, s * 0.025f, a)
+    drawCircle(Rubber, s * 0.025f, b)
+}
+
+/** D-handle: straight grip with the curved back plate that meets the cable */
+private fun DrawScope.dHandle(a: Offset, b: Offset, s: Float) {
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len > 1f) {
+        val pv = Offset(-d.y / len, d.x / len) * (s * 0.058f)
+        val mid = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+        drawPath(
+            Path().apply {
+                moveTo(a.x, a.y); quadraticBezierTo(mid.x + pv.x, mid.y + pv.y, b.x, b.y)
+            }, SteelDim, style = Stroke(width = s * 0.018f, cap = StrokeCap.Round)
+        )
+    }
+    drawLine(Steel, a, b, s * 0.028f, StrokeCap.Round)
+    drawCircle(Rubber, s * 0.024f, a)
+    drawCircle(Rubber, s * 0.024f, b)
+}
+
+/** EZ bar: cambered middle grips so it never reads as a straight bar */
+private fun DrawScope.ezBar(a: Offset, b: Offset, s: Float, plate: Color) {
+    val d = b - a
+    val len = hypot(d.x, d.y)
+    if (len < 3f) return
+    val u = Offset(d.x / len, d.y / len)
+    var pv = Offset(-u.y, u.x)
+    if (pv.y > 0f) pv = Offset(-pv.x, -pv.y)
+    val lift = s * 0.042f
+    val deg = (atan2(u.y.toDouble(), u.x.toDouble()) * RAD).toFloat()
+    fun at(f: Float, up: Float) = a + u * (len * f) + pv * up
+    drawPath(
+        Path().apply {
+            val p0 = at(0f, 0f)
+            moveTo(p0.x, p0.y)
+            lineTo(at(0.20f, 0f).x, at(0.20f, 0f).y)
+            quadraticBezierTo(at(0.30f, lift).x, at(0.30f, lift).y, at(0.40f, lift).x, at(0.40f, lift).y)
+            lineTo(at(0.60f, lift).x, at(0.60f, lift).y)
+            quadraticBezierTo(at(0.70f, lift).x, at(0.70f, lift).y, at(0.80f, 0f).x, at(0.80f, 0f).y)
+            lineTo(at(1f, 0f).x, at(1f, 0f).y)
+        },
+        Steel, style = Stroke(width = s * 0.024f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    barEnd(at(0.04f, 0f), Offset(-u.x, -u.y), deg, s, plate)
+    barEnd(at(0.96f, 0f), u, deg, s, plate)
+}
+
+/** triceps rope: knot at the top, two strands hanging in a loop, stub ends */
+private fun DrawScope.ropeHandle(a: Offset, s: Float) {
+    val top = Offset(a.x, a.y - s * 0.070f)
+    val l0 = Offset(a.x - s * 0.042f, a.y - s * 0.018f)
+    val r0 = Offset(a.x + s * 0.042f, a.y - s * 0.018f)
+    drawLine(RopeC, l0, top, s * 0.022f, StrokeCap.Round)
+    drawLine(RopeC, r0, top, s * 0.022f, StrokeCap.Round)
+    drawPath(
+        Path().apply {
+            moveTo(l0.x, l0.y)
+            quadraticBezierTo(a.x - s * 0.062f, a.y + s * 0.055f, a.x - s * 0.030f, a.y + s * 0.072f)
+        }, RopeC, style = Stroke(width = s * 0.026f, cap = StrokeCap.Round)
+    )
+    drawPath(
+        Path().apply {
+            moveTo(r0.x, r0.y)
+            quadraticBezierTo(a.x + s * 0.062f, a.y + s * 0.055f, a.x + s * 0.030f, a.y + s * 0.072f)
+        }, RopeC, style = Stroke(width = s * 0.026f, cap = StrokeCap.Round)
+    )
+    drawCircle(Steel, s * 0.018f, top)
+}
+
+/** dumbbell with hex heads on a knurled handle */
+private fun DrawScope.dumbbell(a: Offset, s: Float, plate: Color) {
+    val hx = s * 0.052f
+    drawLine(Steel, Offset(a.x - hx * 1.05f, a.y), Offset(a.x + hx * 1.05f, a.y), s * 0.026f, StrokeCap.Round)
+    hexHead(Offset(a.x - hx * 1.55f, a.y), s * 0.050f, plate)
+    hexHead(Offset(a.x + hx * 1.55f, a.y), s * 0.050f, plate)
+}
+
+private fun DrawScope.hexHead(c: Offset, r: Float, col: Color) {
+    val p = Path()
+    for (i in 0 until 6) {
+        val ang = Math.toRadians((60 * i - 30).toDouble())
+        val x = c.x + cos(ang).toFloat() * r * 0.66f
+        val y = c.y + sin(ang).toFloat() * r
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    drawPath(p, col)
+    drawPath(p, Hole, style = Stroke(width = size.minDimension * 0.012f))
+    drawCircle(SteelDim, r * 0.26f, c)
+}
+
+/** dumbbell seen with round heads stacked along a vertical handle */
+private fun DrawScope.roundDumbbell(a: Offset, s: Float, plate: Color) {
+    val hy = s * 0.048f
+    drawLine(Steel, Offset(a.x, a.y - hy * 1.05f), Offset(a.x, a.y + hy * 1.05f), s * 0.026f, StrokeCap.Round)
+    disc(Offset(a.x, a.y - hy * 1.55f), s * 0.048f, plate)
+    disc(Offset(a.x, a.y + hy * 1.55f), s * 0.048f, plate)
+}
+
+/** barbell seen end-on: plate rims, collar and sleeve hub */
+private fun DrawScope.barbellEnd(c: Offset, s: Float, plate: Color) {
+    drawCircle(plate.copy(alpha = 0.55f), s * 0.100f, c)
+    drawCircle(plate, s * 0.082f, c)
+    drawCircle(SteelDim, s * 0.048f, c)
+    drawCircle(Steel, s * 0.030f, c)
+    drawCircle(Hole, s * 0.013f, c)
+}
+
 private fun DrawScope.disc(c: Offset, r: Float, col: Color) {
-    drawCircle(col.copy(alpha = 0.9f), r, c)
-    drawCircle(col.copy(alpha = 0.35f), r * 1.25f, c, style = Stroke(width = size.minDimension * 0.012f))
+    drawCircle(col.copy(alpha = 0.92f), r, c)
+    drawCircle(col.copy(alpha = 0.35f), r * 1.24f, c, style = Stroke(width = size.minDimension * 0.012f))
+    drawCircle(Hole, r * 0.26f, c)
 }
 
 // ------------------------------------------------------------------ muscle body

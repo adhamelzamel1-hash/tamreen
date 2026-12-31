@@ -270,7 +270,7 @@ internal fun fireRestAlert(ctx: Context, soundOn: Boolean, vibrateOn: Boolean) {
     }
     val n = NotificationCompat.Builder(ctx, CH_REST_DONE)
         .setSmallIcon(R.drawable.ic_launcher_foreground)
-        .setContentTitle("الراحة خلصت ⏱")
+        .setContentTitle("الراحة خلصت")
         .setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         .setAutoCancel(true)

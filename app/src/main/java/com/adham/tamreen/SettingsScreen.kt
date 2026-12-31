@@ -221,7 +221,7 @@ fun SettingsScreen() {
                             Text("$n تمرين", style = Tiny)
                         }
                         Text("عدّل", color = Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(" ←", color = Dim, fontSize = 17.sp)
+                        Ico(GIcon.ArrowL, Modifier.padding(start = 4.dp).size(17.dp), Dim)
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -342,7 +342,7 @@ private fun TimeRow(value: String, onChange: (String) -> Unit) {
         Text("الوقت", color = Sub, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text(value, color = Txt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(8.dp))
-        Text("⏰", fontSize = 15.sp)
+        Ico(GIcon.Clock, Modifier.size(17.dp), Txt)
     }
 }
 
@@ -376,7 +376,7 @@ private fun UpdateCard() {
                 }
             }
             "ready" -> {
-                Text("التحديث نزل واتأكد منه ✅", color = Green, fontSize = 15.sp)
+                IcoText(GIcon.Check, "التحديث نزل واتأكد منه", Green, 15)
                 Spacer(Modifier.height(12.dp))
                 if (Update.canInstall(ctx)) {
                     BigButton("ثبّت التحديث", { apk?.let { Update.install(ctx, it) } }, Green, height = 58.dp)
@@ -406,7 +406,7 @@ private fun UpdateCard() {
                     }
                 }, Green, height = 58.dp)
             }
-            "latest" -> Text("انت على أحدث إصدار ✅", color = Green, fontSize = 15.sp)
+            "latest" -> IcoText(GIcon.Check, "انت على أحدث إصدار", Green, 15)
             "check" -> Text("بيشوف فيه جديد ولا لا…", style = Small)
             "err" -> Text(msg, color = Red, fontSize = 15.sp, lineHeight = 21.sp)
             else -> Text("البرنامج بيشتغل من غير إنترنت. الزرار ده بيشيك على إصدار جديد بس.", style = Tiny, lineHeight = 19.sp)
@@ -608,9 +608,9 @@ private fun ExCard(
             }
             if (!archived) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    KeyBox("↑") { onMove(true) }
+                    KeyBox(GIcon.ArrowU) { onMove(true) }
                     Spacer(Modifier.height(6.dp))
-                    KeyBox("↓") { onMove(false) }
+                    KeyBox(GIcon.ArrowD) { onMove(false) }
                 }
                 Spacer(Modifier.width(8.dp))
             }
@@ -697,7 +697,7 @@ private fun ChipWrap(labels: List<String>, sel: String, cols: Int = 4, onPick: (
 private fun MiniTag(t: String, color: Color) = Pill(t, color, size = 12)
 
 @Composable
-private fun KeyBox(t: String, onTap: () -> Unit) {
+private fun KeyBox(g: GIcon, onTap: () -> Unit) {
     Box(
         Modifier
             .size(38.dp)
@@ -705,5 +705,5 @@ private fun KeyBox(t: String, onTap: () -> Unit) {
             .background(Bg3)
             .clickable { onTap() },
         Alignment.Center
-    ) { Text(t, color = Txt, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+    ) { Ico(g, Modifier.size(19.dp), Txt, 1.1f) }
 }

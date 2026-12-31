@@ -82,7 +82,7 @@ fun FoodScreen() {
                     Text("/ ${d1(target)} $GR بروتين", style = Small)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        if (left <= 0.0) "خلصت ✅" else "فاضل ${d1(left)} $GR",
+                        if (left <= 0.0) "خلصت" else "فاضل ${d1(left)} $GR",
                         color = if (left <= 0.0) Green else Amber,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold

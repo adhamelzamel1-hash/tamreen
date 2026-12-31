@@ -51,6 +51,33 @@ Latest signed release: [releases/latest](https://github.com/adhamelzamel1-hash/t
 (`Tamreen-<version>.apk`). Package name `com.adham.tamreen`, minSdk 26. Install over an existing
 version keeps all history — the database migrations are additive.
 
+## What changed in 1.2
+
+The visual round — artwork, icons and the workout card. No behaviour change and no schema change:
+`DB_VERSION` is still 4, and the mechanics, PR logic, protein maths, backup and the updater code paths
+were not touched, so an upgrade over 1.0/1.1 keeps every logged set.
+
+- **Exercise drawings rebuilt.** The figure now has a filled torso, thick capsule limbs with rounded
+  joints, a head with a hair cap, sportswear colours and a soft ground shadow. It is drawn on top of the
+  *same* pose strings and the same start/end blend, so the range of motion, the loop timing and the
+  muscle map are unchanged.
+- **Equipment is recognizable per type.** Barbell (bar, two plate sizes, collars), dumbbells (handle,
+  hex heads), EZ bar (cambered grips), cable station (frame, pulley, cable running to a rope, a straight
+  bar or D-handles), Smith machine (vertical rails with hook notches), leg press and hack squat (sled,
+  angled platform, shoulder pads), press machines (seat, press arms, weight stack with the selected
+  plate highlighted), lat pulldown (seat, thigh pad, wide bar), seated row (chest pad), leg
+  extension/curl (padded roller arm), calf benches, preacher bench, flat/incline bench with the angle
+  visible. Artwork stays code-drawn: no image assets, no new dependencies.
+- **Emoji are gone from the interface.** Tabs, buttons, badges, section headers and empty states use the
+  hand-drawn vector set in `Icons.kt`, tinted from the theme with one stroke weight. The only emoji left
+  anywhere is inside one system notification *title*, where a composable icon cannot be drawn.
+- **Calmer workout card.** Primary row = thumbnail + name + target sets×reps + one big log button that
+  aims at the next empty set. Set chips grew to 104×72 dp with a filled green done state and a check
+  badge. Secondary actions (guide, equipment swap, machine busy) sit in a quiet icon strip under the
+  chips, and the last-session line is dimmed to 11 sp instead of competing with the name.
+- **Steppers and rest timer.** The ±/− keys are drawn glyphs in 70 dp pads with a 30 sp value, and the
+  rest bar became an amber band with an 84 dp ring and a 23 sp countdown, readable from arm's length.
+
 ## What changed in 1.1
 
 The fix round — no new screens:

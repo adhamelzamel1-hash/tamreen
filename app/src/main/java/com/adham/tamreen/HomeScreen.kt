@@ -73,7 +73,7 @@ fun HomeScreen() {
                     .background(Bg1)
                     .clickable { Store.tab = Tab.Settings },
                 Alignment.Center
-            ) { Text("⚙️", fontSize = 21.sp) }
+            ) { Ico(GIcon.Gear, Modifier.size(21.dp), Txt) }
         }
         Spacer(Modifier.height(14.dp))
 
@@ -211,10 +211,15 @@ fun HomeScreen() {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     val left = p.targetProtein - got
-                    Text(
-                        if (left <= 0) "خلصت الهدف 💪" else "فاضل ${d1(left)} g",
-                        color = if (left <= 0) Green else Txt, fontSize = 18.sp, fontWeight = FontWeight.Bold
-                    )
+                    if (left <= 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Ico(GIcon.Check, Modifier.size(20.dp), Green, 1.3f)
+                            Spacer(Modifier.width(8.dp))
+                            Text("خلصت الهدف", color = Green, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text("فاضل ${d1(left)} g", color = Txt, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
                     Spacer(Modifier.height(6.dp))
                     Text("${logs.size} أكلة مسجلة", style = Small)
                     Spacer(Modifier.height(10.dp))
@@ -228,7 +233,7 @@ fun HomeScreen() {
 
         Spacer(Modifier.height(12.dp))
 
-        GhostButton("📖  مكتبة التمارين والشرح", { Store.push(Screen.Library) }, Purple, height = 58.dp)
+        GhostButton("مكتبة التمارين والشرح", { Store.push(Screen.Library) }, Purple, height = 58.dp, icon = GIcon.Book)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(p.gymName + " • " + p.gymHours, style = Tiny)

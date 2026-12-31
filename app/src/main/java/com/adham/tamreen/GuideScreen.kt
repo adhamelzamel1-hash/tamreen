@@ -143,10 +143,10 @@ fun GuideSheet(ex: Exercise, onDismiss: () -> Unit) {
                 Text("التمرين ده مضاف منك — دي نصايح عامة.", color = Amber, fontSize = 13.sp)
             }
 
-            Block("🛠  تهيئة الجهاز", g.setup)
-            Col("✅  الشكل الصح", g.cues.mapIndexed { i, c -> "${i + 1}. $c" })
-            Col("⚠️  أخطاء شائعة", g.mistakes.map { "• $it" })
-            Block("🌬  التنفس", g.breath)
+            Block(GIcon.Wrench, "تهيئة الجهاز", g.setup)
+            Col(GIcon.Check, "الشكل الصح", g.cues.mapIndexed { i, c -> "${i + 1}. $c" })
+            Col(GIcon.Warn, "أخطاء شائعة", g.mistakes.map { "• $it" })
+            Block(GIcon.Wind, "التنفس", g.breath)
             Spacer(Modifier.height(10.dp))
             BigButton("فهمت", onDismiss, Green, height = 58.dp)
         }
@@ -171,17 +171,17 @@ private fun ArtBox(label: String, name: String, frame: Int, mod: Modifier) {
 }
 
 @Composable
-private fun Block(t: String, body: String) {
+private fun Block(g: GIcon, t: String, body: String) {
     Spacer(Modifier.height(16.dp))
-    Text(t, color = Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    IcoText(g, t, Blue, 14)
     Spacer(Modifier.height(6.dp))
     Text(body, color = Txt, fontSize = 16.sp, lineHeight = 24.sp)
 }
 
 @Composable
-private fun Col(t: String, lines: List<String>) {
+private fun Col(g: GIcon, t: String, lines: List<String>) {
     Spacer(Modifier.height(16.dp))
-    Text(t, color = Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    IcoText(g, t, Blue, 14)
     Spacer(Modifier.height(6.dp))
     lines.forEach {
         Text(it, color = Txt, fontSize = 16.sp, lineHeight = 25.sp, modifier = Modifier.padding(bottom = 5.dp))
@@ -288,7 +288,7 @@ fun LibraryPage() {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            GhostButton("➕  ضيف تمرين جديد", { Store.push(Screen.ProgramEdit(DAY_ORDER.first())) }, Purple, height = 54.dp)
+            GhostButton("ضيف تمرين جديد", { Store.push(Screen.ProgramEdit(DAY_ORDER.first())) }, Purple, height = 54.dp, icon = GIcon.Plus)
             Spacer(Modifier.height(24.dp))
         }
     }

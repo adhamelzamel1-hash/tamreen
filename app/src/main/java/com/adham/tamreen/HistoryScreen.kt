@@ -73,7 +73,12 @@ fun HistoryScreen() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Text("السجل", style = H1, modifier = Modifier.weight(1f))
-            if (streak > 0) Pill("🔥 $streak أسبوع", Green, size = 12)
+            if (streak > 0) Box(
+                Modifier
+                    .clip(ShapePill)
+                    .background(Green.copy(alpha = 0.15f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) { IcoText(GIcon.Flame, "$streak أسبوع", Green, 12, gap = 6.dp) }
         }
         Spacer(Modifier.height(12.dp))
 
@@ -288,12 +293,12 @@ fun DayDetailPage(date: String) {
                     Box(
                         Modifier.size(40.dp).clip(CircleShape).background(Red.copy(alpha = 0.15f))
                             .clickable { delId = w.id }, Alignment.Center
-                    ) { Text("🗑", fontSize = 17.sp) }
+                    ) { Ico(GIcon.Trash, Modifier.size(18.dp), Red) }
                 }
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(HsTime(w.startTs), color = Sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("  →  ", color = Dim, fontSize = 14.sp)
+                    Ico(GIcon.ArrowR, Modifier.padding(horizontal = 6.dp).size(14.dp), Dim)
                     Text(if (w.endTs > 0L) HsTime(w.endTs) else "لسه مفتوحة", color = Sub, fontSize = 14.sp)
                     Spacer(Modifier.weight(1f))
                     if (w.durSec > 0) Pill(durText(w.durSec), Blue, size = 12)

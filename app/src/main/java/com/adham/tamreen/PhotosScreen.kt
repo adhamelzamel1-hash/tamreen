@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -143,7 +144,13 @@ fun PhotosPage() {
                 compare = !compare
                 picked = emptyList()
             }
-            Pill("➕ صورة", color = Green) { err = null; addDate = today(); addSheet = true }
+            Box(
+                Modifier
+                    .clip(ShapePill)
+                    .background(Green.copy(alpha = 0.15f))
+                    .clickable { err = null; addDate = today(); addSheet = true }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) { IcoText(GIcon.Plus, "صورة", Green, 13, gap = 6.dp) }
             Spacer(Modifier.weight(1f))
             if (busy) Text("جاري حفظ الصورة…", style = Small)
         }
@@ -191,7 +198,7 @@ fun PhotosPage() {
         Sheet(onDismiss = { addSheet = false }, title = "صورة جديدة") {
             PhotoDateRow(addDate, ctx) { addDate = it }
             Spacer(Modifier.height(16.dp))
-            BigButton("📷  صور بالكاميرا", { wantCamera() })
+            BigButton("صور بالكاميرا", { wantCamera() }, icon = GIcon.Camera)
             Spacer(Modifier.height(10.dp))
             GhostButton("من الألبوم", { addSheet = false; gallery.launch("image/*") })
             err?.let {
@@ -226,10 +233,14 @@ fun PhotosPage() {
             }
             Spacer(Modifier.height(14.dp))
             val days = daysBetween(a.date, b.date)
-            Text(
-                "${dateNice(a.date)}  →  ${dateNice(b.date)}",
-                color = Sub, fontSize = 14.sp, modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(dateNice(a.date), color = Sub, fontSize = 14.sp)
+                Ico(GIcon.ArrowR, Modifier.padding(horizontal = 6.dp).size(14.dp), Sub)
+                Text(dateNice(b.date), color = Sub, fontSize = 14.sp)
+            }
             Spacer(Modifier.height(6.dp))
             Text("الفرق ${kotlin.math.abs(days)} يوم", color = Blue, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
@@ -273,9 +284,9 @@ private fun AddPhotoTile(onTap: () -> Unit) {
         Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("📷", fontSize = 24.sp)
+            Ico(GIcon.Camera, Modifier.size(26.dp), Sub)
             Spacer(Modifier.height(4.dp))
-            Text("➕ صورة", color = Blue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            IcoText(GIcon.Plus, "صورة", Blue, 13, gap = 5.dp)
         }
     }
 }

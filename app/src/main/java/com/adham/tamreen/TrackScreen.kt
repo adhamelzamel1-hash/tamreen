@@ -133,7 +133,13 @@ fun TrackScreen() {
                     } else {
                         Column {
                             Text("الخصر (اختياري)", style = Small, modifier = Modifier.padding(bottom = 6.dp))
-                            Pill("➕ ضيف قياس", Green) { waistv = lastWaist }
+                            Box(
+                                Modifier
+                                    .clip(ShapePill)
+                                    .background(Green.copy(alpha = 0.15f))
+                                    .clickable { waistv = lastWaist }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) { IcoText(GIcon.Plus, "ضيف قياس", Green, 13, gap = 6.dp) }
                         }
                     }
                 }

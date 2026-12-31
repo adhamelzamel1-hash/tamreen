@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -114,11 +113,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val TABS = listOf(
-    Tab.Home to "🏠",
-    Tab.Workout to "🏋️",
-    Tab.Track to "⚖️",
-    Tab.Food to "🍗",
-    Tab.History to "📅"
+    Tab.Home to GIcon.Home,
+    Tab.Workout to GIcon.Lift,
+    Tab.Track to GIcon.Scale,
+    Tab.Food to GIcon.Meat,
+    Tab.History to GIcon.Calendar
 )
 
 @Composable
@@ -166,7 +165,7 @@ fun PageHost(scr: Screen) {
                     .size(48.dp)
                     .clickable { Store.pop() },
                 Alignment.Center
-            ) { Text("→", color = Txt, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+            ) { Ico(GIcon.ArrowR, Modifier.size(26.dp), Txt, 1.1f) }
             Spacer(Modifier.padding(4.dp))
             when (scr) {
                 is Screen.DayDetail -> Text(dateNice(scr.date), style = H2)
@@ -215,7 +214,7 @@ private fun BottomBar() {
                 Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(icon, fontSize = 21.sp, color = if (on) Color.White else Dim)
+                    Ico(icon, Modifier.size(23.dp), if (on) Blue else Dim)
                     Text(
                         when (tab) {
                             Tab.Home -> "الرئيسية"

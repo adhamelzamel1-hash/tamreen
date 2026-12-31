@@ -127,7 +127,8 @@ fun BigButton(
     color: Color = Blue,
     enabled: Boolean = true,
     height: Dp = 62.dp,
-    mod: Modifier = Modifier
+    mod: Modifier = Modifier,
+    icon: GIcon? = null
 ) {
     Box(
         mod
@@ -138,17 +139,30 @@ fun BigButton(
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            color = if (enabled) Color.White else Txt.copy(alpha = 0.4f),
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Ico(icon, Modifier.size(22.dp), if (enabled) Color.White else Txt.copy(alpha = 0.4f), 1.15f)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                text,
+                color = if (enabled) Color.White else Txt.copy(alpha = 0.4f),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
 @Composable
-fun GhostButton(text: String, onClick: () -> Unit, color: Color = Blue, height: Dp = 54.dp, mod: Modifier = Modifier) {
+fun GhostButton(
+    text: String,
+    onClick: () -> Unit,
+    color: Color = Blue,
+    height: Dp = 54.dp,
+    mod: Modifier = Modifier,
+    icon: GIcon? = null
+) {
     Box(
         mod
             .fillMaxWidth()
@@ -159,7 +173,13 @@ fun GhostButton(text: String, onClick: () -> Unit, color: Color = Blue, height: 
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Ico(icon, Modifier.size(21.dp), color, 1.15f)
+                Spacer(Modifier.width(9.dp))
+            }
+            Text(text, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -198,7 +218,7 @@ fun Field(
     }
 }
 
-/** big stepper for sweaty hands: −/+ pads a fixed step, field is still editable */
+/** big stepper for sweaty hands: drawn −/+ pads a fixed step, field is still editable */
 @Composable
 fun Stepper(
     value: Double,
@@ -216,8 +236,8 @@ fun Stepper(
     Column {
         Text("$label${if (unit.isNotEmpty()) " ($unit)" else ""}", style = Small, modifier = Modifier.padding(bottom = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StepKey("−") { onChange((value - step).coerceAtLeast(min)) }
-            Spacer(Modifier.width(10.dp))
+            StepKey(GIcon.Minus) { onChange((value - step).coerceAtLeast(min)) }
+            Spacer(Modifier.width(9.dp))
             BasicTextField(
                 value = text,
                 onValueChange = { v ->
@@ -230,34 +250,34 @@ fun Stepper(
                 singleLine = true,
                 cursorBrush = SolidColor(Blue),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                textStyle = TextStyle(color = Txt, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                textStyle = TextStyle(color = Txt, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
                 modifier = Modifier
                     .weight(1f)
-                    .height(64.dp)
+                    .height(70.dp)
                     .clip(ShapeBtn)
                     .background(Bg2)
                     .border(BorderStroke(1.dp, Line), ShapeBtn)
                     .padding(12.dp),
                 decorationBox = { inner -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { inner() } }
             )
-            Spacer(Modifier.width(10.dp))
-            StepKey("+") { onChange((value + step).coerceAtMost(max)) }
+            Spacer(Modifier.width(9.dp))
+            StepKey(GIcon.Plus) { onChange((value + step).coerceAtMost(max)) }
         }
     }
 }
 
 @Composable
-private fun StepKey(t: String, onTap: () -> Unit) {
+private fun StepKey(g: GIcon, onTap: () -> Unit) {
     Box(
         Modifier
-            .size(64.dp)
+            .size(70.dp)
             .clip(ShapeBtn)
             .background(Bg3)
             .border(BorderStroke(1.dp, Line), ShapeBtn)
             .clickable { onTap() },
         contentAlignment = Alignment.Center
     ) {
-        Text(t, color = Txt, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Ico(g, Modifier.size(32.dp), Txt, 1.35f)
     }
 }
 
@@ -539,14 +559,14 @@ fun MonthGrid(
 
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(ShapeBtn).background(Bg2).clickable { onShift(-1) }, Alignment.Center) {
-                Text("‹", color = Txt, fontSize = 26.sp)
+            Box(Modifier.size(46.dp).clip(ShapeBtn).background(Bg2).clickable { onShift(-1) }, Alignment.Center) {
+                Ico(GIcon.ArrowL, Modifier.size(22.dp), Txt, 1.1f)
             }
             Spacer(Modifier.width(10.dp))
             Text("${MON[m]} $y", style = H3, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.size(44.dp).clip(ShapeBtn).background(Bg2).clickable { onShift(1) }, Alignment.Center) {
-                Text("›", color = Txt, fontSize = 26.sp)
+            Box(Modifier.size(46.dp).clip(ShapeBtn).background(Bg2).clickable { onShift(1) }, Alignment.Center) {
+                Ico(GIcon.ArrowR, Modifier.size(22.dp), Txt, 1.1f)
             }
         }
         Spacer(Modifier.height(10.dp))
