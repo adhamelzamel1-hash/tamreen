@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 
 val EQUIP_AR = mapOf(
     "barbell" to "بار", "dumbbell" to "دمبل", "cable" to "كابل", "machine" to "ماكينة",
-    "body" to "وزن الجسم", "smith" to "سميث", "band" to "استيب"
+    "body" to "وزن الجسم", "smith" to "سميث", "band" to "حزام المقاومة"
 )
 
 private fun guideFor(name: String, muscle: String, equip: String): Guide =
@@ -190,7 +190,7 @@ private fun Col(t: String, lines: List<String>) {
 
 private val LIB_EQUIP = listOf(
     "" to "الكل", "barbell" to "بار", "dumbbell" to "دمبل", "cable" to "كابل",
-    "machine" to "ماكينة", "body" to "وزن الجسم", "smith" to "سميث", "band" to "استيب"
+    "machine" to "ماكينة", "body" to "وزن الجسم", "smith" to "سميث", "band" to "حزام المقاومة"
 )
 
 @Composable

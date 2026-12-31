@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -49,7 +50,7 @@ private val GROUP_MUSCLE = mapOf(
 
 private val SET_EQUIP = listOf(
     "barbell" to "بار", "dumbbell" to "دمبل", "cable" to "كابل", "machine" to "ماكينة",
-    "body" to "وزن الجسم", "smith" to "سميث", "band" to "استيب"
+    "body" to "وزن الجسم", "smith" to "سميث", "band" to "حزام المقاومة"
 )
 
 private val KIND_LABELS = listOf("مجموعات", "ثبات بالثانية", "كارديو بالدقيقة")
@@ -595,7 +596,10 @@ private fun ExCard(
             Column(Modifier.weight(1f)) {
                 Text(e.nameAr, color = Txt, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                 Spacer(Modifier.height(7.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     MiniTag(repsTxt, Blue)
                     MiniTag("${e.restSec} ث", Amber)
                     MiniTag(kindLabelAr(e.kind), Green)

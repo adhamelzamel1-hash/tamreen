@@ -42,7 +42,7 @@ import java.util.Locale
 private val HS_DAY_COLORS = mapOf("A" to Blue, "B" to Green, "C" to Amber, "D" to Purple)
 private val HS_EQUIP_AR = mapOf(
     "barbell" to "بار", "dumbbell" to "دمبل", "cable" to "كابل",
-    "machine" to "ماكينة", "body" to "جسم", "band" to "استيك",
+    "machine" to "ماكينة", "body" to "جسم", "band" to "حزام المقاومة",
     "smith" to "سميث", "kettlebell" to "كيتل بيل"
 )
 private val HS_HHMM = SimpleDateFormat("HH:mm", Locale.US)

@@ -18,7 +18,8 @@ object Store {
     var tab by mutableStateOf(Tab.Home)
     var openWorkout by mutableLongStateOf(-1L)      // workout id with end=0
     var summaryWo by mutableLongStateOf(-1L)        // finished workout awaiting its summary card
-    var page by mutableStateOf<Screen?>(null)        // full-screen sub page
+    var pages by mutableStateOf(listOf<Screen>())   // full-screen sub pages, last one is showing
+    val page: Screen? get() = pages.lastOrNull()
     var rev by mutableIntStateOf(0)
 
     fun init(ctx: Context) {
@@ -40,8 +41,8 @@ object Store {
 
     fun restFor(ex: Exercise): Int = if (ex.restSec >= 80) profile.restHeavy else profile.restIso
 
-    fun push(s: Screen) { page = s }
-    fun pop() { page = null }
+    fun push(s: Screen) { pages = pages + s }
+    fun pop() { if (pages.isNotEmpty()) pages = pages.dropLast(1) }
 }
 
 sealed class Screen {

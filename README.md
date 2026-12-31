@@ -45,7 +45,7 @@ The fix round — no new screens:
 - Muscle map gained a side-delt spot and a real back view; back-oriented guides now draw from behind.
 - Arabic copy pass (تجديف، ماكينة، الترايسبس، حزام المقاومة، صدر فراخ …) and proofread guide cues.
 - Restore validates the backup first (schema, `user_version`, `quick_check`), snapshots the current
-  database before swapping, and rebases photo paths.
+  database before swapping, rebases photo paths, and offers **تراجع عن الرجوع** to put the old data back.
 - Deleting a program exercise archives it instead; permanent delete lives in the archived list.
 - Per-day exercise reorder fixed, and new exercises append after the last row of *that* day.
 - Logging a set on another variant no longer overwrites the other one silently, and «أفضل» excludes
